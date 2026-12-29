@@ -4,6 +4,7 @@
         press(.right)
         let feedback = app.descendants(matching: .any)["doutv.seek.feedback"]
         XCTAssertTrue(feedback.waitForExistence(timeout: 3))
+        attach("DirectSeek")
         XCTAssertTrue(feedback.label.contains("15 秒"), feedback.label)
         XCTAssertTrue(app.descendants(matching: .any)["doutv.progress"].hasFocus)
     }
@@ -12,9 +13,13 @@
     func testLocalQR() {
         enterVideo()
         press(.menu)
+        pause(0.65)
+        attach("Sidebar")
         XCTAssertTrue(waitUntilFocused(app.buttons["doutv.sidebar.profile"], timeout: 5))
         press(.select)
         XCTAssertTrue(app.images["doutv.login.qr"].waitForExistence(timeout: 6))
+        pause(0.65)
+        attach("Login")
         press(.menu)
         XCTAssertTrue(app.images["doutv.login.qr"].waitForNonExistence(timeout: 5))
     }
@@ -23,10 +28,14 @@
     func testLocalSlots() {
         enterVideo()
         press(.menu)
+        pause(0.65)
+        attach("Sidebar")
         XCTAssertTrue(waitUntilFocused(app.buttons["doutv.sidebar.profile"], timeout: 5))
         press(.down)
         XCTAssertTrue(waitUntilFocused(app.buttons["doutv.sidebar.accounts"], timeout: 4))
         press(.select)
+        pause(0.85)
+        attach("Accounts")
         XCTAssertTrue(waitUntilFocused(app.buttons["doutv.slot.1"], timeout: 5))
         press(.down)
         XCTAssertTrue(waitUntilFocused(app.buttons["doutv.slot.2"], timeout: 4))

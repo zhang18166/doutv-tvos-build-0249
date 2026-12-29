@@ -7,7 +7,7 @@ on:
 permissions: {contents: read}
 jobs:
   simulator:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -41,4 +41,11 @@ jobs:
           xcodebuild test -project DouTV.xcodeproj -scheme DouTV -configuration Debug -destination "platform=tvOS Simulator,id=$sim" -parallel-testing-enabled NO -only-testing:DouTVUITests/DouTVUITests/testLocalQR -only-testing:DouTVUITests/DouTVUITests/testLocalDirectSeek -only-testing:DouTVUITests/DouTVUITests/testLocalSlots -resultBundlePath "$tmp/Tests.xcresult" || rc=$?
           xcrun xcresulttool get test-results summary --path "$tmp/Tests.xcresult"
 
+          xcrun xcresulttool export attachments --path "$tmp/Tests.xcresult" --output-path "$out/previews"
           exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          path: previews/
+          name: tvOS-previews
+          retention-days: 1
