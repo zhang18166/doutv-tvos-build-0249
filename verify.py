@@ -48,3 +48,58 @@ assert "TVRemoteGuide()" in settings and "FrostedRemote(key: key)" in settings
 assert "Array(1...60) + [90, 120, 150, 180, 240, 300, 360, 420, 480, 540, 0]" in settings
 assert "timedBudget" in data and "stopAfterID" in data and "onPlaybackTick" in src("PlaybackController")
 print('Comment dock, gestures, guide and timer wiring checked')
+
+assert 'tv.comments.size' in panel and 'tv.comments.size' in settings
+assert panel.count('CGFloat(commentSize)') == 2 and 'commentRow(reply)' in panel
+assert 'ForEach([21, 25, 29, 33, 37]' in settings
+print("Comment and reply font controls checked")
+
+# Exercise the actual timer methods in isolation on the macOS builder.
+import sys, tempfile, subprocess
+if sys.platform == 'darwin':
+    clock=data[data.index('    var autoplaySummary:'):data.index('    func resetPlaybackSettings()')]
+    clock=clock.replace('ProcessInfo.processInfo.systemUptime','now').replace('UserDefaults.standard.set(minutes == nil, forKey: "doutv.auto_next")','persisted = minutes == nil')
+    test='''import Foundation
+struct Item { let id: String }
+final class ClockFixture {
+    var timedTick: TimeInterval?
+    var timedBudget: TimeInterval = 0
+    var timedMinutes: Int?
+    var timedSecondsLeft = 0
+    var autoNext = false
+    var stopAfterID: String?
+    var feedPresentationActive = true
+    var authorPlaybackContext: String?
+    let current: Item? = Item(id: "example")
+    var now: TimeInterval = 0
+    var persisted = false
+    func showToast(_ message: String) {}
+''' + clock + '''
+    func run() {
+        for minutes in [1, 30, 60, 90, 180, 540] {
+            now = 0
+            setAutoplay(minutes: minutes)
+            precondition(autoNext && !persisted)
+            accountPlaybackTime(true)
+            now = 10
+            accountPlaybackTime(false)
+            now = 1010
+            accountPlaybackTime(true)
+            precondition(timedSecondsLeft == minutes * 60 - 10)
+            now = Double(minutes * 60 + 1000)
+            accountPlaybackTime(false)
+            precondition(timedSecondsLeft == 0 && !autoNext && stopAfterID == "example")
+        }
+        setAutoplay(minutes: nil)
+        precondition(autoNext && persisted && timedMinutes == nil && stopAfterID == nil)
+        toggleAutoNext()
+        precondition(!autoNext && !persisted)
+    }
+}
+ClockFixture().run()
+'''
+    with tempfile.TemporaryDirectory() as tmp:
+        script=Path(tmp)/'Clock.swift'
+        script.write_text(test)
+        subprocess.run(['xcrun','swift',str(script)],check=True)
+    print('Timed autoplay, pauses, expiry and unlimited playback passed')

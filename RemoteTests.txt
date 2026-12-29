@@ -75,6 +75,18 @@
         pause(0.5)
         attach("Timer")
         XCTAssertTrue((track.value as? String ?? "").contains("0:31:00"))
+        press(.down)
+        let stop = app.buttons["doutv.autoplay.stop"]
+        XCTAssertTrue(waitUntilFocused(stop, timeout: 3))
+        press(.select)
+        press(.down)
+        let sizes = [21, 25, 29, 33, 37].map { app.buttons["doutv.settings.comment-font.\($0)"] }
+        pause(0.55)
+        XCTAssertTrue(sizes.contains { $0.hasFocus })
+        press(.select)
+        pause(0.35)
+        attach("CommentSize")
+
     }
 
 
