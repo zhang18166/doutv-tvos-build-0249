@@ -54,8 +54,12 @@
         app.launch()
         let help = app.buttons["doutv.settings.remote-help"]
         XCTAssertTrue(waitUntilFocused(help, timeout: 8))
+        pause(0.65)
         press(.select)
-        XCTAssertTrue(waitUntilFocused(app.buttons["doutv.guide.row.0"], timeout: 5))
+        let first = app.buttons["doutv.guide.row.0"]
+        XCTAssertTrue(first.waitForExistence(timeout: 9))
+        attach("OpenedGuide")
+        XCTAssertTrue(waitUntilFocused(first, timeout: 6))
         press(.right)
         pause(0.5)
         attach("RemoteGuide")
@@ -63,8 +67,10 @@
         XCTAssertTrue(waitUntilFocused(help, timeout: 5))
         let track = app.buttons["doutv.autoplay.track"]
         for _ in 0..<5 {
-            if track.hasFocus { break }
-            press(.down)
+            if track.exists && track.hasFocus { break }
+            let close = app.buttons["doutv.autoplay.stop"]
+            if close.exists && close.hasFocus { press(.left) }
+            else { press(.down) }
             pause(0.35)
         }
         XCTAssertTrue(waitUntilFocused(track, timeout: 3))
@@ -82,7 +88,7 @@
         press(.down)
         let sizes = [21, 25, 29, 33, 37].map { app.buttons["doutv.settings.comment-font.\($0)"] }
         pause(0.55)
-        XCTAssertTrue(sizes.contains { $0.hasFocus })
+        XCTAssertTrue(sizes.contains { $0.exists && $0.hasFocus })
         press(.select)
         pause(0.35)
         attach("CommentSize")

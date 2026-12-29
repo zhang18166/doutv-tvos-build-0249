@@ -2766,7 +2766,7 @@ index 1f68dbd..b5b01a6 100644
              resetFocus(in: rootFocusScope)
          }
 diff --git a/DouTV/TVSettingsScreen.swift b/DouTV/TVSettingsScreen.swift
-index 2659185..b86f13c 100644
+index 2659185..ee60e08 100644
 --- a/DouTV/TVSettingsScreen.swift
 +++ b/DouTV/TVSettingsScreen.swift
 @@ -6,9 +6,19 @@ struct TVSettingsScreen: View {
@@ -2808,7 +2808,7 @@ index 2659185..b86f13c 100644
 +        }
          .onExitCommand {
              onShowNavigation()
-@@ -79,4 +95,132 @@ struct TVSettingsScreen: View {
+@@ -79,4 +95,143 @@ struct TVSettingsScreen: View {
              }
              Spacer()
 +            Button {
@@ -2822,6 +2822,9 @@ index 2659185..b86f13c 100644
 +            }
 +            .buttonStyle(TVFocusedButtonStyle())
 +            .focused($focused, equals: .remoteHelp)
++            .onMoveCommand { direction in
++                if direction == .down { focused = .quality(model.videoQuality) }
++            }
 +            .accessibilityIdentifier("doutv.settings.remote-help")
 +        }
 +    }
@@ -2857,6 +2860,14 @@ index 2659185..b86f13c 100644
 +                    .font(.system(size: 27, weight: .semibold))
 +                    .buttonStyle(TVSettingsChoiceStyle(isSelected: !model.autoNext))
 +                    .focused($focused, equals: .stopAutoplay)
++                    .onMoveCommand { direction in
++                        switch direction {
++                        case .left: focused = .autoplay
++                        case .up: focused = .quality(model.videoQuality)
++                        case .down: focused = .commentFont(commentSize)
++                        default: break
++                        }
++                    }
 +                    .accessibilityIdentifier("doutv.autoplay.stop")
 +            }
 +        }
@@ -2900,7 +2911,7 @@ index 2659185..b86f13c 100644
 +                    Spacer()
 +                    Text("1 小时")
 +                    Spacer()
-+                    Text("4～5 小时")
++                    Text("4 小时")
 +                    Spacer()
 +                    Text("一直播放")
 +                }.font(.system(size: 21))
@@ -2941,7 +2952,7 @@ index 2659185..b86f13c 100644
 +            ).frame(width: 0, height: 0).allowsHitTesting(false)
          }
      }
-@@ -239,4 +383,83 @@ struct TVSettingsScreen: View {
+@@ -239,4 +394,83 @@ struct TVSettingsScreen: View {
      }
  
 +    private var commentFontSection: some View {
@@ -3025,14 +3036,14 @@ index 2659185..b86f13c 100644
 +
      private var dataSection: some View {
          TVSettingsSection(
-@@ -262,4 +485,6 @@ struct TVSettingsScreen: View {
+@@ -262,4 +496,6 @@ struct TVSettingsScreen: View {
                      identifier: "doutv.settings.reset-playback"
                  ) {
 +                    selectedRows = 0
 +                    selectedSize = 17
                      model.resetPlaybackSettings()
                  }
-@@ -452,2 +677,236 @@ private struct TVBlockedKeywordsScreen: View {
+@@ -452,2 +688,242 @@ private struct TVBlockedKeywordsScreen: View {
      }
  }
 +
@@ -3141,6 +3152,11 @@ index 2659185..b86f13c 100644
 +        }
 +        .foregroundStyle(.white)
 +        .defaultFocus($row, 0)
++        .onAppear { row = 0 }
++        .task {
++            try? await Task.sleep(for: .milliseconds(420))
++            if !Task.isCancelled && row == nil { row = 0 }
++        }
 +        .onExitCommand { dismiss() }
 +        .task(id: "\(page)-\(row ?? 0)-\(replay)") {
 +            step = 0
@@ -3152,6 +3168,7 @@ index 2659185..b86f13c 100644
 +                step = next
 +            }
 +        }
++        .accessibilityElement(children: .contain)
 +        .accessibilityIdentifier("doutv.guide.page")
 +    }
 +

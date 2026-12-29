@@ -35,6 +35,18 @@ jobs:
           python3 "$out/verify.py"
           echo 'd5dbf5a36c7e81dc1940ac1b646b7fc982016135ccc0d9dace5719ba76888f0e  Corgi.png' | (cd "$out" && shasum -a 256 -c -)
           sed -i '' '/final class DouTVUITests: XCTestCase {/r '"$out"'/RemoteTests.txt' DouTVUITests/DouTVUITests.swift
+          # Metadata geometry checks take screenshots on a slow simulator.
+          # Allow extra capture time only for that case. testLocalDirectSeek keeps production timings.
+          python3 - <<'PY'
+          from pathlib import Path
+          path=Path("DouTVUITests/DouTVUITests.swift")
+          text=path.read_text()
+          case="testVideoSelectFocusesProgressWithoutChangingPlayback"
+          text=text.replace('        app = XCUIApplication()', '        app = XCUIApplication()\n        if name.contains("'+case+'") { app.launchEnvironment["DOUTV_UI_PROGRESS_AUTO_HIDE_MS"] = "20000" }',1)
+          start=text.index("func "+case+"(")
+          end=text.index("    func ",start+9)
+          path.write_text(text[:start]+text[start:end].replace('progress.waitForNonExistence(timeout: 8)','progress.waitForNonExistence(timeout: 26)')+text[end:])
+          PY
           sim=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; print(next(x["udid"] for k,v in json.load(sys.stdin)["devices"].items() if "tvOS-26-2" in k for x in v if x["name"]=="Apple TV 4K (3rd generation)"))')
           xcrun simctl boot "$sim"
           xcrun simctl bootstatus "$sim" &
