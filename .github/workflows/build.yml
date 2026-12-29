@@ -34,7 +34,7 @@ jobs:
           test -x "$app/DouTV"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = app.doutv.client
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = 0.2.49
-          xcrun lipo -verify_arch arm64 "$app/DouTV"
+          xcrun lipo "$app/DouTV" -verify_arch arm64
           mkdir "$tmp/Payload"
           cp -R "$app" "$tmp/Payload/"
           cd "$out"
