@@ -103,3 +103,11 @@ ClockFixture().run()
         script.write_text(test)
         subprocess.run(['xcrun','swift',str(script)],check=True)
     print('Timed autoplay, pauses, expiry and unlimited playback passed')
+
+overlay=src("TVDanmakuOverlay")
+assert "tv.danmaku.speed" in overlay and "tv.danmaku.speed" in settings
+assert "AVSynchronizedLayer(playerItem: item)" in overlay and "TimelineView(" not in overlay
+assert "CAMediaTimingFunction(name: .linear)" in overlay
+assert "screen: size.width) / multiplier" in overlay
+assert "movement.beginTime = max(AVCoreAnimationBeginTimeAtZero" in overlay
+print("Media-time danmaku and five speed choices wired")
