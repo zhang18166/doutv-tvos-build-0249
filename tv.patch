@@ -1,33 +1,33 @@
 diff --git a/DouTV.xcodeproj/project.pbxproj b/DouTV.xcodeproj/project.pbxproj
-index c8c419e..12d946e 100644
+index c8c419e..ded2a46 100644
 --- a/DouTV.xcodeproj/project.pbxproj
 +++ b/DouTV.xcodeproj/project.pbxproj
 @@ -544,5 +544,5 @@
  				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 51;
-+				CURRENT_PROJECT_VERSION = 54;
++				CURRENT_PROJECT_VERSION = 55;
  				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
  				DEVELOPMENT_TEAM = "";
 @@ -557,5 +557,5 @@
  				GCC_WARN_UNUSED_FUNCTION = YES;
  				GCC_WARN_UNUSED_VARIABLE = YES;
 -				MARKETING_VERSION = 0.2.49;
-+				MARKETING_VERSION = 0.2.52;
++				MARKETING_VERSION = 0.2.53;
  				MTL_ENABLE_DEBUG_INFO = NO;
  				MTL_FAST_MATH = YES;
 @@ -689,5 +689,5 @@
  				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 51;
-+				CURRENT_PROJECT_VERSION = 54;
++				CURRENT_PROJECT_VERSION = 55;
  				DEBUG_INFORMATION_FORMAT = dwarf;
  				DEVELOPMENT_TEAM = "";
 @@ -708,5 +708,5 @@
  				GCC_WARN_UNUSED_FUNCTION = YES;
  				GCC_WARN_UNUSED_VARIABLE = YES;
 -				MARKETING_VERSION = 0.2.49;
-+				MARKETING_VERSION = 0.2.52;
++				MARKETING_VERSION = 0.2.53;
  				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
  				MTL_FAST_MATH = YES;
 diff --git a/DouTV/DouTVApp.swift b/DouTV/DouTVApp.swift
@@ -216,7 +216,7 @@ index 13ba183..9f84cd0 100644
 +    }
 +}
 diff --git a/DouTV/DouyinLoginCoordinator.swift b/DouTV/DouyinLoginCoordinator.swift
-index cedff37..8cfcfd5 100644
+index cedff37..7affef8 100644
 --- a/DouTV/DouyinLoginCoordinator.swift
 +++ b/DouTV/DouyinLoginCoordinator.swift
 @@ -7,4 +7,6 @@ final class DouyinLoginCoordinator: ObservableObject {
@@ -226,16 +226,21 @@ index cedff37..8cfcfd5 100644
 +        case completing
          case waiting
          case scanned
-@@ -21,4 +23,8 @@ final class DouyinLoginCoordinator: ObservableObject {
+@@ -21,4 +23,13 @@ final class DouyinLoginCoordinator: ObservableObject {
      @Published private(set) var busy = false
  
 +    @Published private(set) var stepStarted = Date()
 +    @Published private(set) var pollHint = ""
 +    @Published private(set) var newCode = false
++    @Published private(set) var smsRetryAt: Date?
++    @Published private(set) var smsStarted = Date()
++    @Published private(set) var smsWaiting = false
++    @Published private(set) var lastReply: Date?
++    @Published private(set) var polling = false
 +    @Published private(set) var statusText = "正在连接抖音"
      private let client: DouyinClient
      private let cookies: DouyinCookieStore
-@@ -63,4 +69,8 @@ final class DouyinLoginCoordinator: ObservableObject {
+@@ -63,4 +74,8 @@ final class DouyinLoginCoordinator: ObservableObject {
      func start() async {
          pollTask?.cancel()
 +        stepStarted = Date()
@@ -244,21 +249,21 @@ index cedff37..8cfcfd5 100644
 +        pollHint = ""
          phase = .loading
          qrImageData = nil
-@@ -73,5 +83,5 @@ final class DouyinLoginCoordinator: ObservableObject {
+@@ -73,5 +88,5 @@ final class DouyinLoginCoordinator: ObservableObject {
  
          cookies.clear()
 -        DouyinNativeTicket.clear()
 +        cookies.nativeTicket.clear()
          client.refreshAuthState()
          if usesFixture {
-@@ -79,5 +89,5 @@ final class DouyinLoginCoordinator: ObservableObject {
+@@ -79,5 +94,5 @@ final class DouyinLoginCoordinator: ObservableObject {
                  base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zt9kAAAAASUVORK5CYII="
              )
 -            expiresAt = Date().addingTimeInterval(300)
 +            expiresAt = Date().addingTimeInterval(55)
              if ProcessInfo.processInfo.environment["DOUTV_UI_LOGIN_SUCCESS"] == "1" {
                  cookies.set("sessionid", "doutv-ui-login-success")
-@@ -92,6 +102,10 @@ final class DouyinLoginCoordinator: ObservableObject {
+@@ -92,6 +107,10 @@ final class DouyinLoginCoordinator: ObservableObject {
          startSession()
          await bootstrap()
 -        DouyinNativeTicket.prepareLogin(cookies: cookies)
@@ -270,7 +275,7 @@ index cedff37..8cfcfd5 100644
 +        statusText = "正在获取二维码"
          await fetchQRCode()
      }
-@@ -119,7 +133,6 @@ final class DouyinLoginCoordinator: ObservableObject {
+@@ -119,20 +138,32 @@ final class DouyinLoginCoordinator: ObservableObject {
          pollTask?.cancel()
          pollTask = nil
 -        phase = .loading
@@ -279,14 +284,72 @@ index cedff37..8cfcfd5 100644
 +        await replaceCode()
          busy = false
      }
-@@ -171,5 +184,5 @@ final class DouyinLoginCoordinator: ObservableObject {
+ 
+     func resendMFACode() async {
+-        guard mfaData != nil, !busy else { return }
++        guard phase == .requiresMFA, mfaData != nil, !busy,
++              (smsRetryAt ?? .distantPast) <= Date() else { return }
++        smsStarted = Date()
++        smsWaiting = false
++        mfaHint = "正在请求短信验证码…"
+         busy = true
+         defer { busy = false }
+         mfaError = ""
+         let result = await mfaRequest(path: "/passport/web/send_code/", form: mfaForm(code: nil))
++        guard phase == .requiresMFA, !Task.isCancelled else { return }
++        let retry = ["retry_after", "resend_interval", "retry_interval"].compactMap {
++            Int(String(describing: result.data[$0] ?? ""))
++        }.first { $0 > 0 && $0 <= 3600 }
++        smsStarted = Date()
+         if result.ok {
+-            mfaHint = "验证码已重新发送"
++            smsWaiting = true
++            mfaHint = "已请求发送验证码，请查看手机短信"
++            smsRetryAt = Date().addingTimeInterval(Double(retry ?? 60))
+         } else {
+-            mfaError = result.error.isEmpty ? "验证码发送失败" : result.error
++            mfaHint = "短信发送未确认"
++            mfaError = result.error.isEmpty ? "未收到服务回复，请稍后重试" : result.error
++            smsRetryAt = Date().addingTimeInterval(Double(retry ?? 10))
+         }
+     }
+@@ -148,19 +179,27 @@ final class DouyinLoginCoordinator: ObservableObject {
+         defer { busy = false }
+         mfaError = ""
++        smsWaiting = false
++        smsStarted = Date()
++        mfaHint = "正在核对验证码…"
+         let result = await mfaRequest(
+             path: "/passport/web/validate_code/",
+             form: mfaForm(code: digits)
+         )
++        guard phase == .requiresMFA, !Task.isCancelled else { return }
+         let ticket = (result.data["ticket"] as? String)
+             ?? ((result.data["data"] as? [String: Any])?["ticket"] as? String)
+             ?? ""
+         guard result.ok, !ticket.isEmpty else {
++            mfaHint = "验证码未通过，请检查后重新输入"
+             mfaError = result.ok ? "验证成功但未拿到登录票据" : result.error
+             return
+         }
+         verifyTicket = ticket
++        lastReply = nil
+         mfaData = nil
+         mfaHint = ""
+-        phase = .scanned
++        stepStarted = Date()
++        statusText = "短信验证通过，正在同步登录"
++        phase = .completing
+         expiresAt = Date().addingTimeInterval(60)
+         startPolling(token: currentToken)
+@@ -171,5 +210,5 @@ final class DouyinLoginCoordinator: ObservableObject {
          pollTask = nil
          cookies.clear()
 -        DouyinNativeTicket.clear()
 +        cookies.nativeTicket.clear()
          client.refreshAuthState()
          phase = .idle
-@@ -300,4 +313,17 @@ final class DouyinLoginCoordinator: ObservableObject {
+@@ -300,4 +339,17 @@ final class DouyinLoginCoordinator: ObservableObject {
      }
  
 +    private func replaceCode() async {
@@ -304,7 +367,7 @@ index cedff37..8cfcfd5 100644
 +
      private func fetchQRCode() async {
          let fingerprint = cookies.value("s_v_web_id") ?? DouyinRandom.verifyFingerprint()
-@@ -323,9 +349,10 @@ final class DouyinLoginCoordinator: ObservableObject {
+@@ -323,9 +375,10 @@ final class DouyinLoginCoordinator: ObservableObject {
              followRedirect: true
          )
 +        guard !Task.isCancelled else { return }
@@ -316,7 +379,7 @@ index cedff37..8cfcfd5 100644
 +            phase = .failed("未能获取二维码。请检查网络后按确认键重试。")
              return
          }
-@@ -344,8 +371,9 @@ final class DouyinLoginCoordinator: ObservableObject {
+@@ -344,8 +397,11 @@ final class DouyinLoginCoordinator: ObservableObject {
              qr = String(qr[marker.upperBound...])
          }
 -        guard let image = Data(base64Encoded: qr) else {
@@ -325,22 +388,37 @@ index cedff37..8cfcfd5 100644
              return
          }
 +        guard !Task.isCancelled else { return }
++        lastReply = nil
++        polling = false
          currentToken = token
          qrImageData = image
-@@ -356,5 +384,4 @@ final class DouyinLoginCoordinator: ObservableObject {
+@@ -356,10 +412,11 @@ final class DouyinLoginCoordinator: ObservableObject {
  
      private func startPolling(token: String) {
 -        pollTask?.cancel()
          pollTask = Task { @MainActor [weak self] in
              guard let self else { return }
-@@ -368,11 +395,13 @@ final class DouyinLoginCoordinator: ObservableObject {
+             var misses = 0
+             while !Task.isCancelled {
+-                try? await Task.sleep(for: .seconds(2))
++                if misses > 0 || self.verifyTicket == nil || self.lastReply != nil {
++                    try? await Task.sleep(for: .milliseconds(misses > 0 ? 2500 : 1100))
++                }
+                 guard !Task.isCancelled else { return }
+                 if self.loggedIn {
+@@ -368,11 +425,17 @@ final class DouyinLoginCoordinator: ObservableObject {
                  }
                  if let expiresAt = self.expiresAt, Date() > expiresAt {
 -                    await self.fetchQRCode()
 +                    await self.replaceCode()
                      return
                  }
-                 guard let result = await self.poll(token: token) else {
+-                guard let result = await self.poll(token: token) else {
++                self.polling = true
++                let reply = await self.poll(token: token)
++                guard !Task.isCancelled else { return }
++                self.polling = false
++                guard let result = reply else {
                      misses += 1
 -                    if misses > 60 {
 -                        self.phase = .failed("二维码已过期")
@@ -350,15 +428,24 @@ index cedff37..8cfcfd5 100644
 +                        self.phase = .failed("无法确认登录状态，请检查网络后重试。")
                          return
                      }
-@@ -380,4 +409,6 @@ final class DouyinLoginCoordinator: ObservableObject {
+@@ -380,19 +443,26 @@ final class DouyinLoginCoordinator: ObservableObject {
                  }
                  misses = 0
+-                if self.loggedIn || result.redirect != nil {
+-                    await self.completeLogin(redirect: result.redirect ?? "")
+-                    return
+-                }
 +                guard !Task.isCancelled else { return }
++                self.lastReply = Date()
 +                self.pollHint = ""
-                 if self.loggedIn || result.redirect != nil {
-                     await self.completeLogin(redirect: result.redirect ?? "")
-@@ -389,7 +420,11 @@ final class DouyinLoginCoordinator: ObservableObject {
+                 if result.needsMFA {
+                     self.beginMFA(result.data)
+                     return
                  }
++                if self.loggedIn || result.redirect != nil {
++                    await self.completeLogin(redirect: result.redirect ?? "")
++                    return
++                }
                  if result.errorCode == 4031 {
 -                    await self.fetchQRCode()
 +                    await self.replaceCode()
@@ -370,7 +457,11 @@ index cedff37..8cfcfd5 100644
 +                }
                  switch result.status.lowercased() {
                  case "2", "scan", "scanned":
-@@ -489,11 +524,17 @@ final class DouyinLoginCoordinator: ObservableObject {
+-                    self.phase = .scanned
++                    if self.verifyTicket == nil { self.phase = .scanned }
+                 default:
+                     break
+@@ -489,11 +559,17 @@ final class DouyinLoginCoordinator: ObservableObject {
  
      private func completeLogin(redirect: String) async {
 -        pollTask?.cancel()
@@ -391,7 +482,7 @@ index cedff37..8cfcfd5 100644
 +            guard url.scheme == "https", let host = url.host, host == "douyin.com" || host.hasSuffix(".douyin.com") else { break }
              let response = await send(
                  method: "GET",
-@@ -524,13 +565,17 @@ final class DouyinLoginCoordinator: ObservableObject {
+@@ -524,13 +600,17 @@ final class DouyinLoginCoordinator: ObservableObject {
              followRedirect: true
          )
 -        if !DouyinNativeTicket.hasTicket {
@@ -411,7 +502,34 @@ index cedff37..8cfcfd5 100644
 +            phase = .failed("电视未收到有效登录凭证。请在手机端完成确认，或重新扫码。")
          }
      }
-@@ -693,6 +738,7 @@ final class DouyinLoginCoordinator: ObservableObject {
+@@ -560,5 +640,12 @@ final class DouyinLoginCoordinator: ObservableObject {
+         pollTask?.cancel()
+         pollTask = nil
+-        mfaHint = "抖音要求短信验证，正在发送验证码…"
++        expiresAt = nil
++        smsWaiting = false
++        smsStarted = Date()
++        if let deadline = smsRetryAt, deadline > Date() {
++            mfaHint = "请查看手机短信，倒计时结束后可重发"
++        } else {
++            mfaHint = "正在请求短信验证码…"
++        }
+         mfaError = ""
+         phase = .requiresMFA
+@@ -648,7 +735,9 @@ final class DouyinLoginCoordinator: ObservableObject {
+         }
+         let payload = (object["data"] as? [String: Any]) ?? [:]
+-        let errorCode = (payload["error_code"] as? Int)
+-            ?? (object["error_code"] as? Int)
+-            ?? 0
++        let errorCode = Int(String(describing: payload["error_code"] ?? object["error_code"] ?? 0)) ?? -1
++        guard (200..<300).contains(response.status),
++              (object["message"] as? String)?.lowercased() != "error" || errorCode != 0 else {
++            return (false, payload, (payload["description"] as? String) ?? "短信服务未确认请求，请稍后重试")
++        }
+         if errorCode != 0 {
+             let description = (payload["description"] as? String)
+@@ -693,6 +782,7 @@ final class DouyinLoginCoordinator: ObservableObject {
                  return LoginResponse(status: -2, text: "", location: nil)
              }
 +            guard !Task.isCancelled else { return LoginResponse(status: -1, text: "", location: nil) }
@@ -555,45 +673,366 @@ index 5b742ec..0e1c6a2 100644
 +        }
          try Task.checkCancellation()
          do {
+diff --git a/DouTV/FeedViewModel.swift b/DouTV/FeedViewModel.swift
+index 1b57880..26563b6 100644
+--- a/DouTV/FeedViewModel.swift
++++ b/DouTV/FeedViewModel.swift
+@@ -3550,5 +3550,5 @@ final class FeedViewModel: ObservableObject {
+         )
+         let sourceURL = playbackURLs.first
+-        let upcomingSources = upcomingPlaybackSources()
++        let upcomingSources = feedPresentationActive || authorPlaybackContext != nil ? upcomingPlaybackSources() : []
+         prefetchUpcomingMedia()
+         playback.load(
+@@ -3589,11 +3589,11 @@ final class FeedViewModel: ObservableObject {
+ 
+     private func upcomingPlaybackSources(
+-        limit: Int = 3
++        limit: Int = 1
+     ) -> [PlaybackSource] {
+         upcomingItems(limit: limit)
+             .compactMap { item in
+-                guard let url = item.playbackURL(
++                guard let url = item.playbackURLs(
+                     maxResolution: videoQuality.maxResolution
+-                ) else {
++                ).first else {
+                     return nil
+                 }
+@@ -3612,5 +3612,6 @@ final class FeedViewModel: ObservableObject {
+     private func prefetchUpcomingMedia() {
+         cancelUpcomingMediaPrefetch()
+-        let items = upcomingItems(limit: 3)
++        guard feedPresentationActive || authorPlaybackContext != nil else { return }
++        let items = upcomingItems(limit: 1)
+         guard !items.isEmpty else { return }
+         mediaPrefetchTask = Task { [weak self] in
+diff --git a/DouTV/PlaybackController.swift b/DouTV/PlaybackController.swift
+index 453d163..91b6a14 100644
+--- a/DouTV/PlaybackController.swift
++++ b/DouTV/PlaybackController.swift
+@@ -197,6 +197,6 @@ final class PlaybackController: ObservableObject {
+         prefetch(prefetchedSources, excluding: source)
+         trimPreparedPlayers(
+-            preferring: [outgoingVideo?.source].compactMap { $0 }
+-                + prefetchedSources
++            preferring: prefetchedSources + [outgoingVideo?.source].compactMap { $0 },
++            maximumCount: min(2, prefetchedSources.count + (outgoingVideo == nil ? 0 : 1))
+         )
+         if restartPreparedItem {
+@@ -208,5 +208,15 @@ final class PlaybackController: ObservableObject {
+         }
+         if autoplay {
+-            player.play()
++            if prepared != nil, !restartPreparedItem,
++               let ready = player.currentItem, ready.status == .readyToPlay,
++               ready.isPlaybackLikelyToKeepUp || ready.loadedTimeRanges.contains(where: {
++                   let span = $0.timeRangeValue
++                   let now = ready.currentTime().seconds
++                   return span.start.seconds <= now && span.end.seconds - now >= 2
++               }) {
++                player.playImmediately(atRate: 1)
++            } else {
++                player.play()
++            }
+             isPlaying = true
+         }
+@@ -267,10 +277,21 @@ final class PlaybackController: ObservableObject {
+         preferredPreparedSources = candidates
+         for (index, source) in candidates.prefix(maximumPreparedPlayers).enumerated() {
+-            if preparedPlayers[source.itemID]?.source == source {
++            if let cached = preparedPlayers[source.itemID], cached.source == source,
++               cached.player.currentItem?.status != .failed {
++                if index == 0 && !cached.prerollWhenReady {
++                    cached.observation?.invalidate()
++                    cached.player.currentItem?.preferredForwardBufferDuration = 8
++                    preparedPlayers[source.itemID] = PreparedPlayback(
++                        source: source, player: cached.player, preparedAt: Date(),
++                        retryCount: cached.retryCount, preferredForwardBufferDuration: 8,
++                        prerollWhenReady: true, observation: observePreparedReadiness(
++                            of: cached.player, source: source, retryCount: cached.retryCount,
++                            prerollWhenReady: true))
++                }
+                 continue
+             }
+             discardPreparedPlayer(forItemID: source.itemID)
+             let preferredForwardBufferDuration: TimeInterval =
+-                index == 0 ? 0 : 15
++                index == 0 ? 8 : 2
+             let prerollWhenReady = index == 0
+             let nextPlayer = makeVideoPlayer(
+@@ -304,4 +325,5 @@ final class PlaybackController: ObservableObject {
+         }
+         current.player.pause()
++        current.player.currentItem?.preferredForwardBufferDuration = 2
+         current.player.isMuted = true
+         discardPreparedPlayer(forItemID: current.source.itemID)
+@@ -311,5 +333,5 @@ final class PlaybackController: ObservableObject {
+             preparedAt: Date(),
+             retryCount: 0,
+-            preferredForwardBufferDuration: 15,
++            preferredForwardBufferDuration: 2,
+             prerollWhenReady: false,
+             observation: observePreparedReadiness(
+@@ -340,4 +362,5 @@ final class PlaybackController: ObservableObject {
+             return nil
+         }
++        prepared.player.cancelPendingPrerolls()
+         prepared.player.pause()
+         return prepared.player
+@@ -451,4 +474,5 @@ final class PlaybackController: ObservableObject {
+             }
+             prepared.observation?.invalidate()
++            prepared.player.cancelPendingPrerolls()
+             prepared.player.pause()
+             prepared.player.replaceCurrentItem(with: nil)
+@@ -461,4 +485,5 @@ final class PlaybackController: ObservableObject {
+         }
+         prepared.observation?.invalidate()
++        prepared.player.cancelPendingPrerolls()
+         prepared.player.pause()
+         prepared.player.replaceCurrentItem(with: nil)
+@@ -468,4 +493,5 @@ final class PlaybackController: ObservableObject {
+         for prepared in preparedPlayers.values {
+             prepared.observation?.invalidate()
++            prepared.player.cancelPendingPrerolls()
+             prepared.player.pause()
+             prepared.player.replaceCurrentItem(with: nil)
+@@ -476,5 +502,5 @@ final class PlaybackController: ObservableObject {
+ 
+     private var maximumPreparedPlayers: Int {
+-        3
++        2
+     }
+ 
+diff --git a/DouTV/TVDanmakuOverlay.swift b/DouTV/TVDanmakuOverlay.swift
+index bde9c18..41f8308 100644
+--- a/DouTV/TVDanmakuOverlay.swift
++++ b/DouTV/TVDanmakuOverlay.swift
+@@ -46,5 +46,7 @@ enum TVFeedDanmakuLayout {
+         density: FeedDanmakuDensity,
+         size: CGSize,
+-        topInset: CGFloat
++        topInset: CGFloat,
++        pointSize: CGFloat = 17,
++        rows: Int = 0
+     ) -> [TVFeedDanmakuPlacement] {
+         guard size.width > 0, size.height > 0 else { return [] }
+@@ -54,6 +56,6 @@ enum TVFeedDanmakuLayout {
+         guard regionBottom > regionTop else { return [] }
+         let laneCount = min(
+-            density.maxLanes,
+-            max(0, Int((regionBottom - regionTop) / laneHeight))
++            rows > 0 ? rows : density.maxLanes,
++            max(0, Int((regionBottom - regionTop) / max(laneHeight, pointSize + 12)))
+         )
+         guard laneCount > 0 else { return [] }
+@@ -106,5 +108,5 @@ enum TVFeedDanmakuLayout {
+             }
+ 
+-            let width = estimatedWidth(item.text)
++            let width = estimatedWidth(item.text) * (pointSize / fontSize)
+             let travel = travelSeconds(width: width, screen: size.width)
+             let speed = (size.width + width) / CGFloat(travel)
+@@ -211,4 +213,8 @@ struct TVDanmakuOverlay: View {
+     let playbackRate: Double
+     let topInset: CGFloat
++    @AppStorage("tv.danmaku.size") private var selectedSize = 17
++    @AppStorage("tv.danmaku.rows") private var selectedRows = 0
++    private var pointSize: CGFloat { CGFloat(min(32, max(17, selectedSize))) }
++    private var step: CGFloat { max(TVFeedDanmakuLayout.laneHeight, pointSize + 12) }
+ 
+     @State private var clock = TVFeedDanmakuClock()
+@@ -236,5 +242,5 @@ struct TVDanmakuOverlay: View {
+                             .font(
+                                 .system(
+-                                    size: TVFeedDanmakuLayout.fontSize,
++                                    size: pointSize,
+                                     weight: .semibold
+                                 )
+@@ -257,6 +263,6 @@ struct TVDanmakuOverlay: View {
+                                 )
+                                     + CGFloat(placement.lane)
+-                                        * TVFeedDanmakuLayout.laneHeight
+-                                    + 10
++                                        * step
++                                    + step / 2
+                             )
+                     }
+@@ -274,4 +280,6 @@ struct TVDanmakuOverlay: View {
+                 rebuildLayout(size: proxy.size)
+             }
++            .onChange(of: selectedRows) { _, _ in rebuildLayout(size: proxy.size) }
++            .onChange(of: selectedSize) { _, _ in rebuildLayout(size: proxy.size) }
+             .onChange(of: density) { _, _ in
+                 rebuildLayout(size: proxy.size)
+@@ -309,5 +317,7 @@ struct TVDanmakuOverlay: View {
+             density: density,
+             size: size,
+-            topInset: topInset
++            topInset: topInset,
++            pointSize: pointSize,
++            rows: selectedRows
+         )
+     }
 diff --git a/DouTV/TVFeedScreen.swift b/DouTV/TVFeedScreen.swift
-index 304fc5c..252c0cc 100644
+index 304fc5c..461f874 100644
 --- a/DouTV/TVFeedScreen.swift
 +++ b/DouTV/TVFeedScreen.swift
-@@ -50,4 +50,5 @@ struct TVFeedScreen: View {
+@@ -50,4 +50,9 @@ struct TVFeedScreen: View {
      @State private var bufferingIndicatorTask: Task<Void, Never>?
      @State private var pagingLocked = false
++    @State private var selectDelay: Task<Void, Never>?
++    @State private var selectItemID: String?
++    @State private var selectDown = false
++    @State private var ignoreSelectUntil: TimeInterval = 0
 +    @State private var railEnabled = false
      @State private var seekFeedback: String?
      @State private var seekFeedbackTask: Task<Void, Never>?
-@@ -552,4 +553,5 @@ struct TVFeedScreen: View {
+@@ -513,4 +518,5 @@ struct TVFeedScreen: View {
+                 isActive: presentationMode == .authorPlayback
+                     || model.authorPlaybackContext == nil,
++                captureSelect: { canSelectShort },
+                 captureDirectionalPresses: {
+                     model.progressVisible
+@@ -552,4 +558,5 @@ struct TVFeedScreen: View {
                  return
              }
 +            if target == .playback || target == .progress { railEnabled = false }
              if isActionRailTarget(target) {
                  lastActionRailTarget = target
-@@ -772,4 +774,5 @@ struct TVFeedScreen: View {
+@@ -587,4 +594,5 @@ struct TVFeedScreen: View {
+         }
+         .onDisappear {
++            clearShortSelection()
+             bufferingIndicatorTask?.cancel()
+             playbackFeedbackTask?.cancel()
+@@ -772,4 +780,5 @@ struct TVFeedScreen: View {
  
                      actionRail(item)
 +                        .disabled(!railEnabled)
                          .frame(width: TVDesign.actionRailWidth)
                          .padding(.trailing, TVDesign.videoOverlayInset)
-@@ -1445,7 +1448,7 @@ struct TVFeedScreen: View {
+@@ -1445,7 +1454,7 @@ struct TVFeedScreen: View {
      private var playbackAccessibilityHint: String {
          if presentationMode == .authorPlayback {
 -            return "上下只切换该作者的作品，左右移动到右侧操作按钮；按选择键打开进度条，进度条上左右快退快进，菜单键先返回视频，再次按下返回作者详情"
-+            return "上下只切换该作者的作品，右键快进15秒，左键进入操作栏；按选择键打开进度条，进度条上左右快退快进，菜单键先返回视频，再次按下返回作者详情"
++            return "上下只切换该作者的作品，右键快进15秒，左键进入操作栏；单击确认键显示进度，双击点赞，长按收藏，进度条上左右快退快进，菜单键先返回视频，再次按下返回作者详情"
          }
 -        return "上下切换视频，右键进入右侧操作按钮；按选择键打开进度条，进度条上左右快退快进、上下切换到右侧操作按钮，点按播放暂停键切换播放，快速双击刷新当前视频流，菜单键打开导航"
-+        return "上下切换视频，右键快进15秒，左键进入操作栏；按选择键打开进度条，进度条上左右快退快进、上下切换到右侧操作按钮，点按播放暂停键切换播放，快速双击刷新当前视频流，菜单键打开导航"
++        return "上下切换视频，右键快进15秒，左键进入操作栏；单击确认键显示进度，双击点赞，长按收藏，进度条上左右快退快进、上下切换到右侧操作按钮，点按播放暂停键切换播放，快速双击刷新当前视频流，菜单键打开导航"
      }
  
-@@ -1822,4 +1825,5 @@ struct TVFeedScreen: View {
+@@ -1616,6 +1625,42 @@ struct TVFeedScreen: View {
+ 
+     private func activateCurrentContent() {
+-        guard model.current != nil else { return }
+-        revealPlaybackControls()
++        guard !selectDown, ProcessInfo.processInfo.systemUptime > ignoreSelectUntil else { return }
++        selectShortTap()
++    }
++
++    private var canSelectShort: Bool {
++        focused == .playback && !model.progressVisible && !sidePanelVisible &&
++        !navigationVisible && !showLogin && model.current != nil &&
++        model.playback.playbackError == nil && model.isFeedContentVisible
++    }
++
++    private func clearShortSelection() {
++        selectDelay?.cancel()
++        selectDelay = nil
++        selectItemID = nil
++        selectDown = false
++    }
++
++    private func selectShortTap() {
++        guard canSelectShort, let item = model.current else { return }
++        let doubleTap = selectDelay != nil && selectItemID == item.id
++        clearShortSelection()
++        if doubleTap {
++            guard model.isLoggedIn else { showLogin = true; return }
++            if isLiked { model.showToast("已点赞") }
++            else {
++                model.toggleLike()
++                model.showToast("已点赞")
++            }
++            return
++        }
++        selectItemID = item.id
++        selectDelay = Task { @MainActor in
++            try? await Task.sleep(for: .milliseconds(365))
++            guard !Task.isCancelled else { return }
++            selectDelay = nil
++            guard canSelectShort, model.current?.id == item.id, !selectDown else { return }
++            revealPlaybackControls()
++        }
+     }
+ 
+@@ -1714,5 +1759,5 @@ struct TVFeedScreen: View {
+         progressHintTask?.cancel()
+         withAnimation(.easeOut(duration: 0.12)) {
+-            progressHint = "上下键切换视频"
++            progressHint = "上下切换视频 · 双击点赞 · 长按收藏"
+         }
+         progressHintTask = Task { @MainActor in
+@@ -1822,4 +1867,5 @@ struct TVFeedScreen: View {
      private func focusActionRailFromProgress(_ target: TVFocusTarget) {
          guard isActionRailTarget(target) else { return }
 +        railEnabled = true
          lastActionRailTarget = target
          cancelPendingHorizontalTap()
-@@ -2177,21 +2181,13 @@ struct TVFeedScreen: View {
+@@ -1830,4 +1876,5 @@ struct TVFeedScreen: View {
+ 
+     private func handleMenuExit() {
++        clearShortSelection()
+         if showMore {
+             closeMorePanel()
+@@ -2010,4 +2057,11 @@ struct TVFeedScreen: View {
+ 
+     private func handleDirectionalPressBegan(_ type: UIPress.PressType) {
++        if type == .select {
++            if selectItemID != model.current?.id { clearShortSelection() }
++            selectDelay?.cancel()
++            selectDown = true
++            selectItemID = model.current?.id
++            return
++        }
+         guard
+             model.progressVisible,
+@@ -2028,4 +2082,14 @@ struct TVFeedScreen: View {
+ 
+     private func handleDirectionalHoldBegan(_ type: UIPress.PressType) {
++        if type == .select {
++            guard canSelectShort, selectDown, selectItemID == model.current?.id else { return }
++            guard model.isLoggedIn else { showLogin = true; return }
++            if isCollected { model.showToast("已收藏") }
++            else {
++                model.toggleCollect()
++                model.showToast("已收藏")
++            }
++            return
++        }
+         guard
+             model.progressVisible,
+@@ -2046,4 +2110,11 @@ struct TVFeedScreen: View {
+ 
+     private func handleDirectionalPressEnded(_ type: UIPress.PressType, didHold: Bool) {
++        if type == .select {
++            ignoreSelectUntil = ProcessInfo.processInfo.systemUptime + 0.2
++            selectDown = false
++            if didHold || !canSelectShort || selectItemID != model.current?.id { clearShortSelection() }
++            else { selectShortTap() }
++            return
++        }
+         if didHold {
+             endHorizontalHold()
+@@ -2171,4 +2242,5 @@ struct TVFeedScreen: View {
+         _ direction: MoveCommandDirection
+     ) {
++        clearShortSelection()
+         guard !model.progressVisible else { return }
+         switch direction {
+@@ -2177,21 +2249,13 @@ struct TVFeedScreen: View {
          case .down:
              advanceShort(.next)
 -        case .left, .right:
@@ -623,7 +1062,7 @@ index 304fc5c..252c0cc 100644
 +            focusEventually(target)
          @unknown default:
              focused = .playback
-@@ -2281,5 +2277,5 @@ struct TVFeedScreen: View {
+@@ -2281,5 +2345,5 @@ struct TVFeedScreen: View {
          seekFeedbackTask?.cancel()
          seekFeedbackTask = Task { @MainActor in
 -            try? await Task.sleep(for: .milliseconds(1_400))
@@ -631,7 +1070,7 @@ index 304fc5c..252c0cc 100644
              guard !Task.isCancelled else { return }
              withAnimation(.easeIn(duration: 0.16)) {
 diff --git a/DouTV/TVLoginView.swift b/DouTV/TVLoginView.swift
-index 276ff3f..8863084 100644
+index 276ff3f..c70e49d 100644
 --- a/DouTV/TVLoginView.swift
 +++ b/DouTV/TVLoginView.swift
 @@ -26,5 +26,5 @@ struct TVLoginView: View {
@@ -641,13 +1080,19 @@ index 276ff3f..8863084 100644
 +            if login.phase == .idle || (login.phase == .done && !login.loggedIn) {
                  await login.start()
              }
-@@ -55,4 +55,5 @@ struct TVLoginView: View {
+@@ -41,4 +41,5 @@ struct TVLoginView: View {
+                 focused = .retry
+             case .requiresMFA:
++                mfaCode = ""
+                 focused = nil
+             case .waiting, .scanned:
+@@ -55,4 +56,5 @@ struct TVLoginView: View {
          .onDisappear {
              completionTask?.cancel()
 +            login.cancel()
          }
      }
-@@ -61,7 +62,7 @@ struct TVLoginView: View {
+@@ -61,7 +63,7 @@ struct TVLoginView: View {
          HStack(alignment: .top) {
              VStack(alignment: .leading, spacing: 8) {
 -                Text("登录抖音")
@@ -657,7 +1102,7 @@ index 276ff3f..8863084 100644
 +                Text("① 手机扫码     ›     ② 手机确认     ›     ③ 电视同步")
                      .font(.system(size: TVDesign.bodySize, weight: .medium))
                      .foregroundStyle(TVDesign.secondaryText)
-@@ -74,10 +75,10 @@ struct TVLoginView: View {
+@@ -74,10 +76,10 @@ struct TVLoginView: View {
      private var content: some View {
          switch login.phase {
 -        case .idle, .loading:
@@ -671,7 +1116,7 @@ index 276ff3f..8863084 100644
 +            qrContent(status: "已扫码，等待手机确认")
          case .requiresMFA:
              mfaContent
-@@ -93,7 +94,16 @@ struct TVLoginView: View {
+@@ -93,7 +95,16 @@ struct TVLoginView: View {
              ProgressView()
                  .controlSize(.large)
 -            Text("正在生成安全登录二维码…")
@@ -691,7 +1136,7 @@ index 276ff3f..8863084 100644
 +            }
          }
          .frame(maxWidth: .infinity, maxHeight: .infinity)
-@@ -121,11 +131,26 @@ struct TVLoginView: View {
+@@ -121,11 +132,33 @@ struct TVLoginView: View {
  
              VStack(alignment: .leading, spacing: 22) {
 -                Label(status, systemImage: "iphone.gen3")
@@ -718,6 +1163,13 @@ index 276ff3f..8863084 100644
 +                        }
 +                    }
 +                }
++                TimelineView(.periodic(from: login.stepStarted, by: 1)) { context in
++                    let age = max(0, Int(context.date.timeIntervalSince(login.lastReply ?? login.stepStarted)))
++                    Text(login.polling || login.lastReply == nil ? "正在查询扫码结果…" :
++                         (age < 2 ? "刚刚收到抖音回复" : "\(age) 秒前收到回复"))
++                        .font(.system(size: 21, weight: .medium))
++                        .foregroundStyle(.cyan)
++                }
 +                Text(instruction)
 +                    .font(.system(size: 23, weight: .medium))
 +                    .foregroundStyle(login.pollHint.isEmpty ? Color.white.opacity(0.85) : Color.orange)
@@ -725,13 +1177,13 @@ index 276ff3f..8863084 100644
 +                    .frame(maxWidth: 440, alignment: .leading)
                  Button {
                      Task { await login.refreshQRCode() }
-@@ -134,4 +159,5 @@ struct TVLoginView: View {
+@@ -134,4 +167,5 @@ struct TVLoginView: View {
                  }
                  .buttonStyle(TVLoginCapsuleStyle())
 +                .disabled(login.busy)
                  .focused($focused, equals: .refresh)
                  .accessibilityIdentifier("doutv.login.refresh")
-@@ -142,4 +168,11 @@ struct TVLoginView: View {
+@@ -142,11 +176,27 @@ struct TVLoginView: View {
      }
  
 +    private var instruction: String {
@@ -742,15 +1194,51 @@ index 276ff3f..8863084 100644
 +    }
 +
      private var mfaContent: some View {
-         VStack(spacing: 24) {
-@@ -234,5 +267,5 @@ struct TVLoginView: View {
+-        VStack(spacing: 24) {
+-            Image(systemName: "lock.shield.fill")
+-                .font(.system(size: 52, weight: .light))
+-                .foregroundStyle(TVDesign.accent)
++        VStack(spacing: 15) {
+             Text(login.mfaHint.isEmpty ? "抖音要求短信验证" : login.mfaHint)
+                 .font(.system(size: TVDesign.itemTitleSize, weight: .semibold))
++            TimelineView(.periodic(from: login.smsStarted, by: 1)) { context in
++                let elapsed = max(0, Int(context.date.timeIntervalSince(login.smsStarted)))
++                let left = max(0, Int(ceil((login.smsRetryAt ?? .distantPast).timeIntervalSince(context.date))))
++                VStack(spacing: 10) {
++                    if login.busy || login.smsWaiting {
++                        Text(login.busy ? "处理中 · \(elapsed) 秒" : "等待短信 · \(elapsed) 秒")
++                            .font(.system(size: 31, weight: .bold)).monospacedDigit()
++                    }
++                    Text(left > 0 ? "\(left) 秒后可重新发送" : "短信有延迟，收到后即可输入")
++                        .font(.system(size: 23)).monospacedDigit().foregroundStyle(.cyan)
++                }
++            }
+             TVShadowTextInput(
+                 text: $mfaCode,
+@@ -172,5 +222,6 @@ struct TVLoginView: View {
+                 .accessibilityIdentifier("doutv.login.mfa.submit")
+ 
+-                Button("重新发送") {
++                TimelineView(.periodic(from: login.smsStarted, by: 1)) { context in
++                    Button("重新发送") {
+                     Task { await login.resendMFACode() }
+                 }
+@@ -178,5 +229,7 @@ struct TVLoginView: View {
+                 .focused($focused, equals: .resendMFA)
+                 .disabled(login.busy)
++                .disabled((login.smsRetryAt ?? .distantPast) > context.date)
+                 .accessibilityIdentifier("doutv.login.mfa.resend")
++                }
+             }
+         }
+@@ -234,5 +287,5 @@ struct TVLoginView: View {
                  .accessibilityIdentifier("doutv.login.account.loading")
              }
 -            Text("登录完成，正在同步账号内容…")
 +            Text("账号 \(model.client.sessionCookies.vault.slot) 已登录，4 秒后返回")
                  .font(.system(size: TVDesign.bodySize, weight: .medium))
                  .foregroundStyle(TVDesign.secondaryText)
-@@ -245,6 +278,6 @@ struct TVLoginView: View {
+@@ -245,6 +298,6 @@ struct TVLoginView: View {
          guard completionTask == nil else { return }
          completionTask = Task { @MainActor in
 -            await model.loadAccountProfile()
@@ -759,12 +1247,89 @@ index 276ff3f..8863084 100644
 +            try? await Task.sleep(for: .seconds(4))
              guard !Task.isCancelled, login.phase == .done else { return }
              dismiss()
-@@ -274,4 +307,5 @@ struct TVLoginView: View {
+@@ -274,4 +327,5 @@ struct TVLoginView: View {
                  .font(.system(size: 56, weight: .light))
                  .foregroundStyle(.orange)
 +            Text("登录未完成").font(.system(size: 36, weight: .bold))
              Text(message)
                  .font(.system(size: TVDesign.bodySize, weight: .medium))
+diff --git a/DouTV/TVRemoteInputObserver.swift b/DouTV/TVRemoteInputObserver.swift
+index c3fcc20..f094e08 100644
+--- a/DouTV/TVRemoteInputObserver.swift
++++ b/DouTV/TVRemoteInputObserver.swift
+@@ -4,4 +4,5 @@ import UIKit
+ struct TVRemoteInputObserver: UIViewRepresentable {
+     let isActive: Bool
++    let captureSelect: () -> Bool
+     let captureDirectionalPresses: () -> Bool
+     let onDirectionBegan: (UIPress.PressType) -> Void
+@@ -15,4 +16,5 @@ struct TVRemoteInputObserver: UIViewRepresentable {
+     init(
+         isActive: Bool,
++        captureSelect: @escaping () -> Bool = { false },
+         captureDirectionalPresses: @escaping () -> Bool,
+         onDirectionBegan: @escaping (UIPress.PressType) -> Void,
+@@ -25,4 +27,5 @@ struct TVRemoteInputObserver: UIViewRepresentable {
+     ) {
+         self.isActive = isActive
++        self.captureSelect = captureSelect
+         self.captureDirectionalPresses = captureDirectionalPresses
+         self.onDirectionBegan = onDirectionBegan
+@@ -107,4 +110,7 @@ struct TVRemoteInputObserver: UIViewRepresentable {
+             onHorizontalPanChanged = representable.onHorizontalPanChanged
+             onHorizontalPanEnded = representable.onHorizontalPanEnded
++            recognizer.shouldCaptureSelect = { [weak self] in
++                self?.isActive == true && representable.captureSelect()
++            }
+             recognizer.shouldCapture = { [weak self] in
+                 guard let self else { return false }
+@@ -195,4 +201,5 @@ struct TVRemoteInputObserver: UIViewRepresentable {
+ 
+ private final class DirectionalPressGestureRecognizer: UIGestureRecognizer {
++    var shouldCaptureSelect: () -> Bool = { false }
+     var shouldCapture: () -> Bool = { false }
+     var onDirectionBegan: ((UIPress.PressType) -> Void)?
+@@ -210,4 +217,5 @@ private final class DirectionalPressGestureRecognizer: UIGestureRecognizer {
+         delaysTouchesBegan = false
+         allowedPressTypes = [
++            NSNumber(value: UIPress.PressType.select.rawValue),
+             NSNumber(value: UIPress.PressType.upArrow.rawValue),
+             NSNumber(value: UIPress.PressType.downArrow.rawValue),
+@@ -221,5 +229,5 @@ private final class DirectionalPressGestureRecognizer: UIGestureRecognizer {
+             return
+         }
+-        guard shouldCapture(), let type = directionalType(in: presses) else {
++        guard let type = directionalType(in: presses), (type == .select ? shouldCaptureSelect() : shouldCapture()) else {
+             state = .failed
+             return
+@@ -231,5 +239,5 @@ private final class DirectionalPressGestureRecognizer: UIGestureRecognizer {
+         onDirectionBegan?(type)
+ 
+-        guard type == .leftArrow || type == .rightArrow else { return }
++        guard type == .select || type == .leftArrow || type == .rightArrow else { return }
+         let work = DispatchWorkItem { [weak self] in
+             guard let self, self.activeType == type, self.state == .began else { return }
+@@ -238,5 +246,5 @@ private final class DirectionalPressGestureRecognizer: UIGestureRecognizer {
+         }
+         holdWorkItem = work
+-        DispatchQueue.main.asyncAfter(deadline: .now() + holdThreshold, execute: work)
++        DispatchQueue.main.asyncAfter(deadline: .now() + (type == .select ? 0.65 : holdThreshold), execute: work)
+     }
+ 
+@@ -266,5 +274,5 @@ private final class DirectionalPressGestureRecognizer: UIGestureRecognizer {
+         didBeginHold = false
+         state = cancelled ? .cancelled : .ended
+-        onDirectionEnded?(endedType, held)
++        onDirectionEnded?(endedType, held || cancelled)
+     }
+ 
+@@ -272,5 +280,5 @@ private final class DirectionalPressGestureRecognizer: UIGestureRecognizer {
+         let candidate = presses.first?.type
+         switch candidate {
+-        case .upArrow, .downArrow, .leftArrow, .rightArrow:
++        case .select, .upArrow, .downArrow, .leftArrow, .rightArrow:
+             return candidate
+         default:
 diff --git a/DouTV/TVRootView.swift b/DouTV/TVRootView.swift
 index 1f68dbd..b5b01a6 100644
 --- a/DouTV/TVRootView.swift
@@ -911,3 +1476,72 @@ index 1f68dbd..b5b01a6 100644
 +            navigationFocus = model.isLoggedIn ? (lastNavigationFocus ?? navigationFocusTarget(for: selection)) : .profile
              resetFocus(in: rootFocusScope)
          }
+diff --git a/DouTV/TVSettingsScreen.swift b/DouTV/TVSettingsScreen.swift
+index 2659185..42eadfb 100644
+--- a/DouTV/TVSettingsScreen.swift
++++ b/DouTV/TVSettingsScreen.swift
+@@ -6,4 +6,6 @@ struct TVSettingsScreen: View {
+     let onShowNavigation: () -> Void
+     @FocusState private var focused: SettingsFocus?
++    @AppStorage("tv.danmaku.size") private var selectedSize = 17
++    @AppStorage("tv.danmaku.rows") private var selectedRows = 0
+     @State private var showKeywordEditor = false
+     @State private var confirmClearCache = false
+@@ -11,4 +13,6 @@ struct TVSettingsScreen: View {
+     private enum SettingsFocus: Hashable {
+         case quality(FeedVideoQuality)
++        case font(Int)
++        case rows(Int)
+         case danmakuEnabled
+         case danmaku(FeedDanmakuDensity)
+@@ -31,4 +35,5 @@ struct TVSettingsScreen: View {
+                     qualitySection
+                     playbackPreferencesSection
++                    danmakuSection
+                     HStack(alignment: .top, spacing: TVDesign.moduleSpacing) {
+                         recommendationSection
+@@ -239,4 +244,37 @@ struct TVSettingsScreen: View {
+     }
+ 
++    private var danmakuSection: some View {
++        TVSettingsSection(title: "弹幕字号与行数", subtitle: "自动行数跟随弹幕密度，手动设置为最多显示的行数") {
++            VStack(alignment: .leading, spacing: 18) {
++                Text("文字大小 · \(selectedSize) pt").font(.system(size: 24))
++                HStack(spacing: 16) {
++                    ForEach([17, 22, 27, 32], id: \.self) { size in
++                        Button { selectedSize = size } label: {
++                            Text([17:"小", 22:"中", 27:"大", 32:"特大"][size] ?? "")
++                                .font(.system(size: CGFloat(size), weight: .semibold))
++                                .frame(maxWidth: .infinity, minHeight: 72)
++                        }
++                        .buttonStyle(TVSettingsChoiceStyle(isSelected: selectedSize == size))
++                        .focused($focused, equals: .font(size))
++                        .accessibilityIdentifier("doutv.settings.font.\(size)")
++                    }
++                }
++                Text("最多显示行数").font(.system(size: 24))
++                HStack(spacing: 12) {
++                    ForEach(0...6, id: \.self) { count in
++                        Button { selectedRows = count } label: {
++                            Text(count == 0 ? "自动" : "\(count) 行")
++                                .font(.system(size: 25, weight: .semibold))
++                                .frame(maxWidth: .infinity, minHeight: 70)
++                        }
++                        .buttonStyle(TVSettingsChoiceStyle(isSelected: selectedRows == count))
++                        .focused($focused, equals: .rows(count))
++                        .accessibilityIdentifier("doutv.settings.rows.\(count)")
++                    }
++                }
++            }
++        }
++    }
++
+     private var dataSection: some View {
+         TVSettingsSection(
+@@ -262,4 +300,6 @@ struct TVSettingsScreen: View {
+                     identifier: "doutv.settings.reset-playback"
+                 ) {
++                    selectedRows = 0
++                    selectedSize = 17
+                     model.resetPlaybackSettings()
+                 }

@@ -49,3 +49,30 @@
         XCTAssertTrue(app.images["doutv.login.qr"].waitForExistence(timeout: 8))
     }
 
+
+    @MainActor
+    func testLocalCollect() {
+        app.terminate()
+        app.launchEnvironment["DOUTV_UI_AUTHENTICATED"] = "1"
+        app.launch()
+        enterVideo()
+        XCUIRemote.shared.press(.select, forDuration: 1.0)
+        pause(0.7)
+        attach("LongPress")
+        XCTAssertTrue(app.buttons["doutv.action.collect"].label.contains("取消收藏"))
+        XCTAssertFalse(app.descendants(matching: .any)["doutv.progress"].exists)
+    }
+
+    @MainActor
+    func testLocalLike() {
+        app.terminate()
+        app.launchEnvironment["DOUTV_UI_AUTHENTICATED"] = "1"
+        app.launch()
+        enterVideo()
+        XCUIRemote.shared.press(.select)
+        XCUIRemote.shared.press(.select)
+        pause(0.6)
+        attach("Like")
+        XCTAssertTrue(app.buttons["doutv.action.like"].label.contains("取消点赞"))
+        XCTAssertFalse(app.descendants(matching: .any)["doutv.progress"].exists)
+    }

@@ -24,3 +24,13 @@ for phase in ['waiting','scanned','refreshing','completing','requiresMFA','faile
     assert '.'+phase in login and '.'+phase in coordinator
 assert 'newCode = true' in coordinator and 'pollHint' in login
 print("Login timing and phase wiring checked")
+
+assert 'smsRetryAt' in login and 'smsStarted' in coordinator
+assert 'holdThreshold' in src('TVRemoteInputObserver') and '0.65' in src('TVRemoteInputObserver')
+assert 'if isCollected' in feed and 'if isLiked' in feed
+assert 'seek(by: ShortsRemoteRouter.seekInterval)' in edge
+assert 'index == 0 ? 8 : 2' in src('PlaybackController')
+assert 'limit: Int = 1' in src('FeedViewModel')
+for key in ['tv.danmaku.rows','tv.danmaku.size']:
+    assert key in src('TVSettingsScreen') and key in src('TVDanmakuOverlay')
+print("SMS timing, short controls, typography and prefetch settings wired")
