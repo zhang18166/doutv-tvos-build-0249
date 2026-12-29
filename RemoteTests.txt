@@ -4,8 +4,9 @@
         press(.right)
         let feedback = app.descendants(matching: .any)["doutv.seek.feedback"]
         XCTAssertTrue(feedback.waitForExistence(timeout: 3))
+        let message = feedback.label
         attach("DirectSeek")
-        XCTAssertTrue(feedback.label.contains("15 秒"), feedback.label)
+        XCTAssertTrue(message.contains("15 秒"), message)
         XCTAssertTrue(app.descendants(matching: .any)["doutv.progress"].hasFocus)
     }
 
@@ -20,6 +21,11 @@
         XCTAssertTrue(app.images["doutv.login.qr"].waitForExistence(timeout: 6))
         pause(0.65)
         attach("Login")
+        let countdown = app.staticTexts["doutv.login.countdown"]
+        XCTAssertTrue(countdown.waitForExistence(timeout: 4))
+        let before = countdown.label
+        pause(2.2)
+        XCTAssertNotEqual(before, countdown.label)
         press(.menu)
         XCTAssertTrue(app.images["doutv.login.qr"].waitForNonExistence(timeout: 5))
     }

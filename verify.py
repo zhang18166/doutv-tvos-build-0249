@@ -15,3 +15,12 @@ assert 'HTTPCookieStorage.shared' not in src('DouyinClient')
 assert 'kSecAttrAccessibleWhenUnlockedThisDeviceOnly' in src('DouyinClient')
 assert 'old.client.sessionCookies.vault.retired = true' in src('DouTVApp')
 print('Static checks passed for TV controls, login routing and local account slots')
+
+login=src('TVLoginView')
+coordinator=src('DouyinLoginCoordinator')
+assert 'deadline.timeIntervalSince(context.date)' in login
+assert 'left <= 10' in login and 'doutv.login.countdown' in login and '.seconds(4)' in login
+for phase in ['waiting','scanned','refreshing','completing','requiresMFA','failed','done']:
+    assert '.'+phase in login and '.'+phase in coordinator
+assert 'newCode = true' in coordinator and 'pollHint' in login
+print("Login timing and phase wiring checked")

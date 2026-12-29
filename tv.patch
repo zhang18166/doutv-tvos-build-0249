@@ -1,33 +1,33 @@
 diff --git a/DouTV.xcodeproj/project.pbxproj b/DouTV.xcodeproj/project.pbxproj
-index c8c419e..11d6c73 100644
+index c8c419e..12d946e 100644
 --- a/DouTV.xcodeproj/project.pbxproj
 +++ b/DouTV.xcodeproj/project.pbxproj
 @@ -544,5 +544,5 @@
  				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 51;
-+				CURRENT_PROJECT_VERSION = 53;
++				CURRENT_PROJECT_VERSION = 54;
  				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
  				DEVELOPMENT_TEAM = "";
 @@ -557,5 +557,5 @@
  				GCC_WARN_UNUSED_FUNCTION = YES;
  				GCC_WARN_UNUSED_VARIABLE = YES;
 -				MARKETING_VERSION = 0.2.49;
-+				MARKETING_VERSION = 0.2.51;
++				MARKETING_VERSION = 0.2.52;
  				MTL_ENABLE_DEBUG_INFO = NO;
  				MTL_FAST_MATH = YES;
 @@ -689,5 +689,5 @@
  				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 51;
-+				CURRENT_PROJECT_VERSION = 53;
++				CURRENT_PROJECT_VERSION = 54;
  				DEBUG_INFORMATION_FORMAT = dwarf;
  				DEVELOPMENT_TEAM = "";
 @@ -708,5 +708,5 @@
  				GCC_WARN_UNUSED_FUNCTION = YES;
  				GCC_WARN_UNUSED_VARIABLE = YES;
 -				MARKETING_VERSION = 0.2.49;
-+				MARKETING_VERSION = 0.2.51;
++				MARKETING_VERSION = 0.2.52;
  				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
  				MTL_FAST_MATH = YES;
 diff --git a/DouTV/DouTVApp.swift b/DouTV/DouTVApp.swift
@@ -216,31 +216,107 @@ index 13ba183..9f84cd0 100644
 +    }
 +}
 diff --git a/DouTV/DouyinLoginCoordinator.swift b/DouTV/DouyinLoginCoordinator.swift
-index cedff37..23a1211 100644
+index cedff37..8cfcfd5 100644
 --- a/DouTV/DouyinLoginCoordinator.swift
 +++ b/DouTV/DouyinLoginCoordinator.swift
-@@ -73,5 +73,5 @@ final class DouyinLoginCoordinator: ObservableObject {
+@@ -7,4 +7,6 @@ final class DouyinLoginCoordinator: ObservableObject {
+         case idle
+         case loading
++        case refreshing
++        case completing
+         case waiting
+         case scanned
+@@ -21,4 +23,8 @@ final class DouyinLoginCoordinator: ObservableObject {
+     @Published private(set) var busy = false
+ 
++    @Published private(set) var stepStarted = Date()
++    @Published private(set) var pollHint = ""
++    @Published private(set) var newCode = false
++    @Published private(set) var statusText = "正在连接抖音"
+     private let client: DouyinClient
+     private let cookies: DouyinCookieStore
+@@ -63,4 +69,8 @@ final class DouyinLoginCoordinator: ObservableObject {
+     func start() async {
+         pollTask?.cancel()
++        stepStarted = Date()
++        statusText = "正在连接抖音"
++        newCode = false
++        pollHint = ""
+         phase = .loading
+         qrImageData = nil
+@@ -73,5 +83,5 @@ final class DouyinLoginCoordinator: ObservableObject {
  
          cookies.clear()
 -        DouyinNativeTicket.clear()
 +        cookies.nativeTicket.clear()
          client.refreshAuthState()
          if usesFixture {
-@@ -92,5 +92,5 @@ final class DouyinLoginCoordinator: ObservableObject {
+@@ -79,5 +89,5 @@ final class DouyinLoginCoordinator: ObservableObject {
+                 base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zt9kAAAAASUVORK5CYII="
+             )
+-            expiresAt = Date().addingTimeInterval(300)
++            expiresAt = Date().addingTimeInterval(55)
+             if ProcessInfo.processInfo.environment["DOUTV_UI_LOGIN_SUCCESS"] == "1" {
+                 cookies.set("sessionid", "doutv-ui-login-success")
+@@ -92,6 +102,10 @@ final class DouyinLoginCoordinator: ObservableObject {
          startSession()
          await bootstrap()
 -        DouyinNativeTicket.prepareLogin(cookies: cookies)
++        guard !Task.isCancelled else { return }
++        statusText = "正在准备扫码登录"
 +        cookies.nativeTicket.prepareLogin(cookies: cookies)
          await prepareStrategy()
++        guard !Task.isCancelled else { return }
++        statusText = "正在获取二维码"
          await fetchQRCode()
-@@ -171,5 +171,5 @@ final class DouyinLoginCoordinator: ObservableObject {
+     }
+@@ -119,7 +133,6 @@ final class DouyinLoginCoordinator: ObservableObject {
+         pollTask?.cancel()
+         pollTask = nil
+-        phase = .loading
+         busy = true
+-        await fetchQRCode()
++        await replaceCode()
+         busy = false
+     }
+@@ -171,5 +184,5 @@ final class DouyinLoginCoordinator: ObservableObject {
          pollTask = nil
          cookies.clear()
 -        DouyinNativeTicket.clear()
 +        cookies.nativeTicket.clear()
          client.refreshAuthState()
          phase = .idle
-@@ -344,8 +344,9 @@ final class DouyinLoginCoordinator: ObservableObject {
+@@ -300,4 +313,17 @@ final class DouyinLoginCoordinator: ObservableObject {
+     }
+ 
++    private func replaceCode() async {
++        guard !Task.isCancelled else { return }
++        stepStarted = Date()
++        newCode = true
++        phase = .refreshing
++        currentToken = ""
++        verifyTicket = nil
++        expiresAt = nil
++        qrImageData = nil
++        pollHint = ""
++        await fetchQRCode()
++    }
++
+     private func fetchQRCode() async {
+         let fingerprint = cookies.value("s_v_web_id") ?? DouyinRandom.verifyFingerprint()
+@@ -323,9 +349,10 @@ final class DouyinLoginCoordinator: ObservableObject {
+             followRedirect: true
+         )
++        guard !Task.isCancelled else { return }
+         guard
+             let data = result.text.data(using: .utf8),
+             let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+         else {
+-            phase = .failed("二维码加载失败，请检查网络")
++            phase = .failed("未能获取二维码。请检查网络后按确认键重试。")
+             return
+         }
+@@ -344,8 +371,9 @@ final class DouyinLoginCoordinator: ObservableObject {
              qr = String(qr[marker.upperBound...])
          }
 -        guard let image = Data(base64Encoded: qr) else {
@@ -251,47 +327,91 @@ index cedff37..23a1211 100644
 +        guard !Task.isCancelled else { return }
          currentToken = token
          qrImageData = image
-@@ -356,5 +357,4 @@ final class DouyinLoginCoordinator: ObservableObject {
+@@ -356,5 +384,4 @@ final class DouyinLoginCoordinator: ObservableObject {
  
      private func startPolling(token: String) {
 -        pollTask?.cancel()
          pollTask = Task { @MainActor [weak self] in
              guard let self else { return }
-@@ -380,4 +380,5 @@ final class DouyinLoginCoordinator: ObservableObject {
+@@ -368,11 +395,13 @@ final class DouyinLoginCoordinator: ObservableObject {
+                 }
+                 if let expiresAt = self.expiresAt, Date() > expiresAt {
+-                    await self.fetchQRCode()
++                    await self.replaceCode()
+                     return
+                 }
+                 guard let result = await self.poll(token: token) else {
+                     misses += 1
+-                    if misses > 60 {
+-                        self.phase = .failed("二维码已过期")
++                    guard !Task.isCancelled else { return }
++                    if misses >= 2 { self.pollHint = "暂未收到抖音回复，正在重试…" }
++                    if misses >= 5 {
++                        self.phase = .failed("无法确认登录状态，请检查网络后重试。")
+                         return
+                     }
+@@ -380,4 +409,6 @@ final class DouyinLoginCoordinator: ObservableObject {
                  }
                  misses = 0
 +                guard !Task.isCancelled else { return }
++                self.pollHint = ""
                  if self.loggedIn || result.redirect != nil {
                      await self.completeLogin(redirect: result.redirect ?? "")
-@@ -489,5 +490,8 @@ final class DouyinLoginCoordinator: ObservableObject {
+@@ -389,7 +420,11 @@ final class DouyinLoginCoordinator: ObservableObject {
+                 }
+                 if result.errorCode == 4031 {
+-                    await self.fetchQRCode()
++                    await self.replaceCode()
+                     return
+                 }
++                if result.errorCode != 0, let message = result.data["description"] as? String,
++                   !message.isEmpty {
++                    self.pollHint = String(message.prefix(45))
++                }
+                 switch result.status.lowercased() {
+                 case "2", "scan", "scanned":
+@@ -489,11 +524,17 @@ final class DouyinLoginCoordinator: ObservableObject {
  
      private func completeLogin(redirect: String) async {
 -        pollTask?.cancel()
+-        pollTask = nil
 +        // This method runs inside the polling task. Let its redirect requests finish.
 +        guard !Task.isCancelled else { return }
 +        busy = true
 +        defer { busy = false }
-         pollTask = nil
++        stepStarted = Date()
++        expiresAt = nil
++        phase = .completing
++        statusText = "正在确认登录结果"
          var url = redirect.isEmpty
-@@ -495,5 +499,5 @@ final class DouyinLoginCoordinator: ObservableObject {
+             ? URL(string: DouyinPassport.host + "/")!
              : URL(string: redirect, relativeTo: URL(string: DouyinPassport.host))!
          for _ in 0..<6 {
 -            guard url.host?.hasSuffix("douyin.com") == true else { break }
 +            guard url.scheme == "https", let host = url.host, host == "douyin.com" || host.hasSuffix(".douyin.com") else { break }
              let response = await send(
                  method: "GET",
-@@ -524,8 +528,9 @@ final class DouyinLoginCoordinator: ObservableObject {
+@@ -524,13 +565,17 @@ final class DouyinLoginCoordinator: ObservableObject {
              followRedirect: true
          )
 -        if !DouyinNativeTicket.hasTicket {
++        guard !Task.isCancelled else { return }
++        statusText = "正在同步账号权限"
 +        if !cookies.nativeTicket.hasTicket {
              await fetchTicketCertificate()
          }
          client.refreshAuthState()
 +        guard !Task.isCancelled else { return }
          if loggedIn {
++            stepStarted = Date()
              phase = .done
-@@ -693,6 +698,7 @@ final class DouyinLoginCoordinator: ObservableObject {
+             mfaData = nil
+         } else {
+-            phase = .failed("登录未完成，请重新扫码")
++            phase = .failed("电视未收到有效登录凭证。请在手机端完成确认，或重新扫码。")
+         }
+     }
+@@ -693,6 +738,7 @@ final class DouyinLoginCoordinator: ObservableObject {
                  return LoginResponse(status: -2, text: "", location: nil)
              }
 +            guard !Task.isCancelled else { return LoginResponse(status: -1, text: "", location: nil) }
@@ -511,7 +631,7 @@ index 304fc5c..252c0cc 100644
              guard !Task.isCancelled else { return }
              withAnimation(.easeIn(duration: 0.16)) {
 diff --git a/DouTV/TVLoginView.swift b/DouTV/TVLoginView.swift
-index 276ff3f..f875901 100644
+index 276ff3f..8863084 100644
 --- a/DouTV/TVLoginView.swift
 +++ b/DouTV/TVLoginView.swift
 @@ -26,5 +26,5 @@ struct TVLoginView: View {
@@ -527,21 +647,124 @@ index 276ff3f..f875901 100644
 +            login.cancel()
          }
      }
-@@ -134,4 +135,5 @@ struct TVLoginView: View {
+@@ -61,7 +62,7 @@ struct TVLoginView: View {
+         HStack(alignment: .top) {
+             VStack(alignment: .leading, spacing: 8) {
+-                Text("登录抖音")
++                Text("登录抖音 · 账号 \(model.client.sessionCookies.vault.slot)")
+                     .font(.system(size: TVDesign.titleSize, weight: .bold))
+-                Text("使用手机抖音扫码，账号权限与互动会同步到 Apple TV")
++                Text("① 手机扫码     ›     ② 手机确认     ›     ③ 电视同步")
+                     .font(.system(size: TVDesign.bodySize, weight: .medium))
+                     .foregroundStyle(TVDesign.secondaryText)
+@@ -74,10 +75,10 @@ struct TVLoginView: View {
+     private var content: some View {
+         switch login.phase {
+-        case .idle, .loading:
++        case .idle, .loading, .refreshing, .completing:
+             loading
+         case .waiting:
+-            qrContent(status: "打开手机抖音，扫一扫后确认登录")
++            qrContent(status: "等待手机扫码")
+         case .scanned:
+-            qrContent(status: "已扫码，请在手机上确认")
++            qrContent(status: "已扫码，等待手机确认")
+         case .requiresMFA:
+             mfaContent
+@@ -93,7 +94,16 @@ struct TVLoginView: View {
+             ProgressView()
+                 .controlSize(.large)
+-            Text("正在生成安全登录二维码…")
+-                .font(.system(size: TVDesign.bodySize, weight: .medium))
+-                .foregroundStyle(TVDesign.secondaryText)
++            Text(login.phase == .refreshing ? "正在刷新二维码" : login.statusText)
++                .font(.system(size: 36, weight: .bold))
++            TimelineView(.periodic(from: login.stepStarted, by: 1)) { context in
++                let seconds = max(0, Int(context.date.timeIntervalSince(login.stepStarted)))
++                Text("已等待 \(seconds) 秒")
++                    .monospacedDigit()
++                    .font(.system(size: 28, weight: .medium))
++                    .accessibilityIdentifier("doutv.login.elapsed")
++                Text(seconds >= 15 ? "响应较慢，可按返回键退出后重试" : "请保持此页面打开")
++                    .font(.system(size: 23))
++                    .foregroundStyle(TVDesign.secondaryText)
++            }
+         }
+         .frame(maxWidth: .infinity, maxHeight: .infinity)
+@@ -121,11 +131,26 @@ struct TVLoginView: View {
+ 
+             VStack(alignment: .leading, spacing: 22) {
+-                Label(status, systemImage: "iphone.gen3")
+-                    .font(.system(size: TVDesign.bodySize, weight: .semibold))
+-                    .foregroundStyle(.white)
+-                Text("二维码约 55 秒刷新一次。若提示安全验证，请保持此页面打开。")
+-                    .font(.system(size: TVDesign.bodySize, weight: .regular))
+-                    .foregroundStyle(TVDesign.secondaryText)
+-                    .frame(maxWidth: 480, alignment: .leading)
++                Label(status, systemImage: login.phase == .scanned ? "checkmark.circle.fill" : "qrcode.viewfinder")
++                    .font(.system(size: 31, weight: .bold))
++                    .foregroundStyle(login.phase == .scanned ? Color.green : Color.white)
++                if let deadline = login.expiresAt {
++                    TimelineView(.periodic(from: deadline.addingTimeInterval(-60), by: 1)) { context in
++                        let left = max(0, Int(ceil(deadline.timeIntervalSince(context.date))))
++                        VStack(alignment: .leading, spacing: 12) {
++                            Text(left > 0 ? "距刷新 \(left) 秒" : "正在更新登录状态…")
++                                .font(.system(size: 36, weight: .bold))
++                                .monospacedDigit()
++                                .foregroundStyle(left <= 10 ? Color.orange : Color.white)
++                                .accessibilityIdentifier("doutv.login.countdown")
++                            ProgressView(value: Double(min(55, left)), total: 55)
++                                .tint(left <= 10 ? Color.orange : Color.cyan)
++                        }
++                    }
++                }
++                Text(instruction)
++                    .font(.system(size: 23, weight: .medium))
++                    .foregroundStyle(login.pollHint.isEmpty ? Color.white.opacity(0.85) : Color.orange)
++                    .lineLimit(3)
++                    .frame(maxWidth: 440, alignment: .leading)
+                 Button {
+                     Task { await login.refreshQRCode() }
+@@ -134,4 +159,5 @@ struct TVLoginView: View {
                  }
                  .buttonStyle(TVLoginCapsuleStyle())
 +                .disabled(login.busy)
                  .focused($focused, equals: .refresh)
                  .accessibilityIdentifier("doutv.login.refresh")
-@@ -245,6 +247,6 @@ struct TVLoginView: View {
+@@ -142,4 +168,11 @@ struct TVLoginView: View {
+     }
+ 
++    private var instruction: String {
++        if !login.pollHint.isEmpty { return login.pollHint }
++        if login.phase == .scanned { return "在手机抖音点“确认登录”，电视会自动同步，无需再次扫码。" }
++        if login.newCode { return "二维码已更新，请使用抖音扫一扫重新扫码。" }
++        return "打开手机抖音，使用扫一扫。倒计时结束会自动换码。"
++    }
++
+     private var mfaContent: some View {
+         VStack(spacing: 24) {
+@@ -234,5 +267,5 @@ struct TVLoginView: View {
+                 .accessibilityIdentifier("doutv.login.account.loading")
+             }
+-            Text("登录完成，正在同步账号内容…")
++            Text("账号 \(model.client.sessionCookies.vault.slot) 已登录，4 秒后返回")
+                 .font(.system(size: TVDesign.bodySize, weight: .medium))
+                 .foregroundStyle(TVDesign.secondaryText)
+@@ -245,6 +278,6 @@ struct TVLoginView: View {
          guard completionTask == nil else { return }
          completionTask = Task { @MainActor in
 -            await model.loadAccountProfile()
 -            try? await Task.sleep(for: .seconds(3))
 +            Task { await model.loadAccountProfile() }
-+            try? await Task.sleep(for: .milliseconds(1300))
++            try? await Task.sleep(for: .seconds(4))
              guard !Task.isCancelled, login.phase == .done else { return }
              dismiss()
+@@ -274,4 +307,5 @@ struct TVLoginView: View {
+                 .font(.system(size: 56, weight: .light))
+                 .foregroundStyle(.orange)
++            Text("登录未完成").font(.system(size: 36, weight: .bold))
+             Text(message)
+                 .font(.system(size: TVDesign.bodySize, weight: .medium))
 diff --git a/DouTV/TVRootView.swift b/DouTV/TVRootView.swift
 index 1f68dbd..b5b01a6 100644
 --- a/DouTV/TVRootView.swift
