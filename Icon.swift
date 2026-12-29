@@ -4,19 +4,19 @@ import UniformTypeIdentifiers
 
 let url = URL(fileURLWithPath: CommandLine.arguments[1])
 let base = URL(fileURLWithPath: CommandLine.arguments[2])
-let source = CGImageSourceCreateImageAtURL(url as CFURL, nil)!
+let source = CGImageSourceCreateWithURL(url as CFURL, nil)!
 let dog = CGImageSourceCreateImageAtIndex(source,0,nil)!
 var count = 0
 for case let file as URL in FileManager.default.enumerator(at: base, includingPropertiesForKeys:nil)! {
     guard file.pathExtension == "png", file.path.contains(".imagestack/") else { continue }
-    let original = CGImageSourceCreateImageAtIndex(CGImageSourceCreateImageAtURL(file as CFURL,nil)!,0,nil)!
+    let original = CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithURL(file as CFURL,nil)!,0,nil)!
     let w = original.width, h = original.height
     let back = file.lastPathComponent.hasPrefix("Back")
     let space = CGColorSpace(name: CGColorSpace.sRGB)!
     let alpha: CGImageAlphaInfo = back ? .noneSkipLast : .premultipliedLast
     let ctx = CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:0,space:space,bitmapInfo:alpha.rawValue)!
     let frame = CGRect(x:0,y:0,width:w,height:h)
-    ctx.interpolationQuality = .high
+    ctx.interpolationQuality = CGInterpolationQuality.high
     if back {
         ctx.draw(dog,in:frame)
     } else {
