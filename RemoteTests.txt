@@ -69,7 +69,7 @@
         for _ in 0..<5 {
             if track.exists && track.hasFocus { break }
             let close = app.buttons["doutv.autoplay.stop"]
-            if close.exists && close.hasFocus { press(.left) }
+            if close.exists && close.hasFocus { press(.up) }
             else { press(.down) }
             pause(0.35)
         }
@@ -77,14 +77,18 @@
         press(.right)
         pause(0.35)
         XCTAssertTrue((track.value as? String ?? "").contains("31 分钟"))
+        XCTAssertTrue(track.hasFocus)
         press(.select)
         pause(0.5)
         attach("Timer")
-        XCTAssertTrue((track.value as? String ?? "").contains("0:31:00"))
+        let state = track.value as? String ?? ""
+        XCTAssertTrue(state.contains("0:31:00"), state)
         press(.down)
         let stop = app.buttons["doutv.autoplay.stop"]
         XCTAssertTrue(waitUntilFocused(stop, timeout: 3))
         press(.select)
+        pause(0.45)
+        XCTAssertTrue((track.value as? String ?? "").contains("连播已关"))
         press(.down)
         let sizes = [21, 25, 29, 33, 37].map { app.buttons["doutv.settings.comment-font.\($0)"] }
         pause(0.55)

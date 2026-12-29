@@ -2773,7 +2773,7 @@ index 1f68dbd..b5b01a6 100644
              resetFocus(in: rootFocusScope)
          }
 diff --git a/DouTV/TVSettingsScreen.swift b/DouTV/TVSettingsScreen.swift
-index 2659185..ee60e08 100644
+index 2659185..b93a47b 100644
 --- a/DouTV/TVSettingsScreen.swift
 +++ b/DouTV/TVSettingsScreen.swift
 @@ -6,9 +6,19 @@ struct TVSettingsScreen: View {
@@ -2815,7 +2815,7 @@ index 2659185..ee60e08 100644
 +        }
          .onExitCommand {
              onShowNavigation()
-@@ -79,4 +95,143 @@ struct TVSettingsScreen: View {
+@@ -79,4 +95,140 @@ struct TVSettingsScreen: View {
              }
              Spacer()
 +            Button {
@@ -2859,18 +2859,17 @@ index 2659185..ee60e08 100644
 +
 +    private var autoplaySection: some View {
 +        TVSettingsSection(title: "自动播放下一个视频", subtitle: "左右点按或滑动选时长，按确认生效。仅计算短视频播放时间，定时结束后播完当前条再暂停。") {
-+            HStack(spacing: 30) {
++            VStack(spacing: 18) {
 +                durationTrack
 +                Button { model.setAutoplay(minutes: 0) } label: {
-+                    Text("关闭连播").frame(width: 190, height: 80)
++                    Text("关闭连播，改为单条循环").frame(maxWidth: .infinity, minHeight: 64)
 +                }
 +                    .font(.system(size: 27, weight: .semibold))
 +                    .buttonStyle(TVSettingsChoiceStyle(isSelected: !model.autoNext))
 +                    .focused($focused, equals: .stopAutoplay)
 +                    .onMoveCommand { direction in
 +                        switch direction {
-+                        case .left: focused = .autoplay
-+                        case .up: focused = .quality(model.videoQuality)
++                        case .up: focused = .autoplay
 +                        case .down: focused = .commentFont(commentSize)
 +                        default: break
 +                        }
@@ -2892,7 +2891,7 @@ index 2659185..ee60e08 100644
 +        } label: {
 +            VStack(spacing: 12) {
 +                HStack {
-+                    Text("确认选择  ·  " + durationName).bold()
++                    Text("左右调节  ·  确认启用  " + durationName).bold()
 +                    Spacer()
 +                    Text(model.autoplaySummary).monospacedDigit()
 +                        .accessibilityIdentifier("doutv.autoplay.status")
@@ -2936,9 +2935,7 @@ index 2659185..ee60e08 100644
 +            guard dragOrigin == nil else { return }
 +            switch direction {
 +            case .left: minuteSlot = max(0, minuteSlot - 1)
-+            case .right:
-+                if minuteSlot == Self.limits.count - 1 { focused = .stopAutoplay }
-+                else { minuteSlot += 1 }
++            case .right: minuteSlot = min(Self.limits.count - 1, minuteSlot + 1)
 +            case .up: focused = .quality(model.videoQuality)
 +            case .down: focused = .stopAutoplay
 +            @unknown default: break
@@ -2959,7 +2956,7 @@ index 2659185..ee60e08 100644
 +            ).frame(width: 0, height: 0).allowsHitTesting(false)
          }
      }
-@@ -239,4 +394,83 @@ struct TVSettingsScreen: View {
+@@ -239,4 +391,83 @@ struct TVSettingsScreen: View {
      }
  
 +    private var commentFontSection: some View {
@@ -3043,14 +3040,14 @@ index 2659185..ee60e08 100644
 +
      private var dataSection: some View {
          TVSettingsSection(
-@@ -262,4 +496,6 @@ struct TVSettingsScreen: View {
+@@ -262,4 +493,6 @@ struct TVSettingsScreen: View {
                      identifier: "doutv.settings.reset-playback"
                  ) {
 +                    selectedRows = 0
 +                    selectedSize = 17
                      model.resetPlaybackSettings()
                  }
-@@ -452,2 +688,242 @@ private struct TVBlockedKeywordsScreen: View {
+@@ -452,2 +685,242 @@ private struct TVBlockedKeywordsScreen: View {
      }
  }
 +
