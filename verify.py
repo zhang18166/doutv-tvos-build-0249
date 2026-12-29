@@ -27,7 +27,7 @@ print("Login timing and phase wiring checked")
 
 assert 'smsRetryAt' in login and 'smsStarted' in coordinator
 assert 'holdThreshold' in src('TVRemoteInputObserver') and '0.65' in src('TVRemoteInputObserver')
-assert 'if isCollected' in feed and 'if isLiked' in feed
+assert 'if isCollected' not in feed and 'if isLiked' in feed and 'model.toggleCollect()' in feed
 assert 'seek(by: ShortsRemoteRouter.seekInterval)' in edge
 assert 'index == 0 ? 8 : 2' in src('PlaybackController')
 assert 'limit: Int = 1' in src('FeedViewModel')
@@ -111,3 +111,33 @@ assert "CAMediaTimingFunction(name: .linear)" in overlay
 assert "screen: size.width) / multiplier" in overlay
 assert "movement.beginTime = max(AVCoreAnimationBeginTimeAtZero" in overlay
 print("Media-time danmaku and five speed choices wired")
+
+assert 'timeline?.playerItem !== item || revision' not in overlay
+assert 'active[row.id] != nil' in overlay and 'Task.detached' in overlay
+assert 'CaptionPreview(pointSize:' in settings and 'captionString(sample' in overlay
+assert 'captionString(row.text' in overlay
+assert 'item.digg_count ?? item.like_count' in src("DouyinScripts")
+assert "readingVideoID" in data and "self.endedWhileReading = id" in data
+assert data.count('commentMemoryKey(item.id) == origin') >= 5
+assert "model.setReadingComments(active)" in feed and "let enterReader = dockVisible" in feed
+assert "控制视频" in panel and "控制评论" in panel and ".clipShape(panelShape)" in panel
+assert '长按确认收藏' not in feed and '长按收藏' not in feed
+assert 'playback.setRate(savedRate)' in feed and 'playback.setRate(temporary)' in feed
+assert 'model.toggleCollect()' not in feed.split('private func handleDirectionalHoldBegan')[1].split('private func handleDirectionalPressEnded')[0]
+assert 'model.autoplaySummary' in feed and 'tv.hold.rate' in settings and 'tv.clean.mode' in settings
+assert 'commentSize = 25' in settings.split('private func resetDisplay()')[1]
+print("New focus, playback, data isolation and display checks passed")
+if sys.platform == 'darwin':
+    dto=src('DouyinClient').split('struct DouyinDanmakuItem:')[1].split('\n}')[0]
+    selection=overlay.split('enum CaptionSelection {')[1].split('\n}')[0]
+    scriptText='import Foundation\nstruct DouyinDanmakuItem:'+dto+'\n}\nenum CaptionSelection {'+selection+'\n}\n'+r"""
+let rows = try JSONDecoder().decode([DouyinDanmakuItem].self, from: Data(#"[{"id":"a","text":"A","offset":1,"likes":4},{"id":"b","text":"B","offset":6,"likes":9},{"id":"c","text":"C","offset":4,"likes":7},{"id":"d","text":"D","offset":32},{"id":"e","text":"E","offset":64,"likes":0}]"#.utf8))
+precondition(CaptionSelection.select(rows, limit: 2).map(\.id) == ["c","b","d"])
+precondition(CaptionSelection.select(rows, limit: 0) == rows)
+precondition(CaptionSelection.select(rows, limit: 1).map(\.id) == ["b","d"])
+"""
+    with tempfile.TemporaryDirectory() as tmp:
+        file=Path(tmp)/'Selection.swift'
+        file.write_text(scriptText)
+        subprocess.run(['xcrun','swift',str(file)],check=True)
+    print("Danmaku ranking, chronological order and missing data passed")

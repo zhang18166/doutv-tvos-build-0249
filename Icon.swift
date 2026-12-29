@@ -65,3 +65,21 @@ for width in [1920, 2320] {
         print("Verified", file.lastPathComponent)
     }
 }
+
+// Give the Home screen fresh resource identifiers while keeping the icon and bundle ID.
+let catalog = base.appendingPathComponent("Contents.json")
+var contents = try String(contentsOf: catalog, encoding: .utf8)
+let fallback = base.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("ShelfCopies")
+try FileManager.default.createDirectory(at: fallback, withIntermediateDirectories: true)
+for (oldName, name) in [("Top Shelf Image", "DouShelf55"), ("Top Shelf Image Wide", "DouShelf55Wide")] {
+    let folder = base.appendingPathComponent(oldName + ".imageset")
+    let fresh = base.appendingPathComponent(name + ".imageset")
+    try FileManager.default.moveItem(at: folder, to: fresh)
+    contents = contents.replacingOccurrences(of: oldName + ".imageset", with: name + ".imageset")
+    for file in try FileManager.default.contentsOfDirectory(at: fresh, includingPropertiesForKeys: nil)
+        where file.pathExtension == "png" {
+        let suffix = file.lastPathComponent.contains("@2x") ? "@2x" : ""
+        try FileManager.default.copyItem(at: file, to: fallback.appendingPathComponent(name + suffix + ".png"))
+    }
+}
+try contents.write(to: catalog, atomically: true, encoding: .utf8)

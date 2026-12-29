@@ -1,33 +1,33 @@
 diff --git a/DouTV.xcodeproj/project.pbxproj b/DouTV.xcodeproj/project.pbxproj
-index c8c419e..5612942 100644
+index c8c419e..5622903 100644
 --- a/DouTV.xcodeproj/project.pbxproj
 +++ b/DouTV.xcodeproj/project.pbxproj
 @@ -544,5 +544,5 @@
  				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 51;
-+				CURRENT_PROJECT_VERSION = 56;
++				CURRENT_PROJECT_VERSION = 57;
  				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
  				DEVELOPMENT_TEAM = "";
 @@ -557,5 +557,5 @@
  				GCC_WARN_UNUSED_FUNCTION = YES;
  				GCC_WARN_UNUSED_VARIABLE = YES;
 -				MARKETING_VERSION = 0.2.49;
-+				MARKETING_VERSION = 0.2.54;
++				MARKETING_VERSION = 0.2.55;
  				MTL_ENABLE_DEBUG_INFO = NO;
  				MTL_FAST_MATH = YES;
 @@ -689,5 +689,5 @@
  				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 51;
-+				CURRENT_PROJECT_VERSION = 56;
++				CURRENT_PROJECT_VERSION = 57;
  				DEBUG_INFORMATION_FORMAT = dwarf;
  				DEVELOPMENT_TEAM = "";
 @@ -708,5 +708,5 @@
  				GCC_WARN_UNUSED_FUNCTION = YES;
  				GCC_WARN_UNUSED_VARIABLE = YES;
 -				MARKETING_VERSION = 0.2.49;
-+				MARKETING_VERSION = 0.2.54;
++				MARKETING_VERSION = 0.2.55;
  				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
  				MTL_FAST_MATH = YES;
 diff --git a/DouTV/DouTVApp.swift b/DouTV/DouTVApp.swift
@@ -73,7 +73,7 @@ index cff8c30..7e4bfad 100644
 +    }
 +}
 diff --git a/DouTV/DouyinClient.swift b/DouTV/DouyinClient.swift
-index 13ba183..9f84cd0 100644
+index 13ba183..63c8fc6 100644
 --- a/DouTV/DouyinClient.swift
 +++ b/DouTV/DouyinClient.swift
 @@ -1,3 +1,4 @@
@@ -81,14 +81,27 @@ index 13ba183..9f84cd0 100644
 +import Security
  import DouTVCore
  import Foundation
-@@ -350,5 +351,5 @@ final class DouyinClient: ObservableObject {
+@@ -325,4 +326,12 @@ struct DouyinDanmakuItem: Decodable, Equatable, Identifiable, Sendable {
+     let text: String
+     let offset: Double
++    let likes: Int?
++
++    init(id: String, text: String, offset: Double, likes: Int? = nil) {
++        self.id = id
++        self.text = text
++        self.offset = offset
++        self.likes = likes
++    }
+ }
+ 
+@@ -350,5 +359,5 @@ final class DouyinClient: ObservableObject {
      private var refreshIndex = 1
      private let session: URLSession
 -    private let cookieStorage = HTTPCookieStorage.shared
 +    private let cookieStorage = URLSessionConfiguration.ephemeral.httpCookieStorage!
      private let scriptEngine = DouyinJavaScriptEngine()
      let sessionCookies: DouyinCookieStore
-@@ -371,6 +372,6 @@ final class DouyinClient: ObservableObject {
+@@ -371,6 +380,6 @@ final class DouyinClient: ObservableObject {
              configuration.timeoutIntervalForResource = 30
              configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
 -            configuration.httpCookieStorage = .shared
@@ -97,35 +110,35 @@ index 13ba183..9f84cd0 100644
 +            configuration.httpShouldSetCookies = false
              configuration.httpMaximumConnectionsPerHost = 6
              configuration.waitsForConnectivity = false
-@@ -1680,5 +1681,5 @@ final class DouyinClient: ObservableObject {
+@@ -1680,5 +1689,5 @@ final class DouyinClient: ObservableObject {
      private func expireLoginSession() {
          sessionCookies.clear()
 -        DouyinNativeTicket.clear()
 +        sessionCookies.nativeTicket.clear()
          refreshAuthState()
      }
-@@ -2520,5 +2521,5 @@ final class DouyinClient: ObservableObject {
+@@ -2520,5 +2529,5 @@ final class DouyinClient: ObservableObject {
              throw DouyinClientError.actionDenied("直播发言不能为空")
          }
 -        guard let ticketHeaders = DouyinNativeTicket.headers(path: "/webcast/room/chat/") else {
 +        guard let ticketHeaders = sessionCookies.nativeTicket.headers(path: "/webcast/room/chat/") else {
              refreshAuthState()
              throw DouyinClientError.actionDenied("登录票据尚未就绪，请重新登录")
-@@ -2772,5 +2773,5 @@ final class DouyinClient: ObservableObject {
+@@ -2772,5 +2781,5 @@ final class DouyinClient: ObservableObject {
              if protectedRead,
                 !authorPostsRequest,
 -               let ticket = DouyinNativeTicket.headers(path: url.path) {
 +               let ticket = sessionCookies.nativeTicket.headers(path: url.path) {
                  extraHeaders.merge(ticket, uniquingKeysWith: { _, new in new })
              }
-@@ -3184,5 +3185,5 @@ final class DouyinClient: ObservableObject {
+@@ -3184,5 +3193,5 @@ final class DouyinClient: ObservableObject {
          referer: String
      ) async throws -> (Data, Int) {
 -        guard let ticketHeaders = DouyinNativeTicket.headers(path: path) else {
 +        guard let ticketHeaders = sessionCookies.nativeTicket.headers(path: path) else {
              refreshAuthState()
              throw DouyinClientError.actionDenied("登录票据尚未就绪，请重新登录")
-@@ -3456,4 +3457,8 @@ final class DouyinClient: ObservableObject {
+@@ -3456,4 +3465,8 @@ final class DouyinClient: ObservableObject {
  
  final class DouyinCookieStore {
 +    let vault: TVSlotVault
@@ -134,7 +147,7 @@ index 13ba183..9f84cd0 100644
 +
      private static let storageKey = "doutv.session.cookies.v1"
      private let defaults: UserDefaults
-@@ -3462,5 +3467,15 @@ final class DouyinCookieStore {
+@@ -3462,5 +3475,15 @@ final class DouyinCookieStore {
      init(defaults: UserDefaults = .standard) {
          self.defaults = defaults
 -        values = defaults.dictionary(forKey: Self.storageKey) as? [String: String] ?? [:]
@@ -151,7 +164,7 @@ index 13ba183..9f84cd0 100644
 +        }
      }
  
-@@ -3522,6 +3537,8 @@ final class DouyinCookieStore {
+@@ -3522,6 +3545,8 @@ final class DouyinCookieStore {
  
      func clear() {
 +        guard !retired else { return }
@@ -161,7 +174,7 @@ index 13ba183..9f84cd0 100644
 +        if vault.slot == 1 { defaults.removeObject(forKey: Self.storageKey) }
      }
  
-@@ -3579,5 +3596,6 @@ final class DouyinCookieStore {
+@@ -3579,5 +3604,6 @@ final class DouyinCookieStore {
  
      private func save() {
 -        defaults.set(values, forKey: Self.storageKey)
@@ -169,7 +182,7 @@ index 13ba183..9f84cd0 100644
 +        vault.set(data, forKey: Self.storageKey)
      }
  }
-@@ -4749,2 +4767,45 @@ struct FlexID: Decodable {
+@@ -4749,2 +4775,45 @@ struct FlexID: Decodable {
      }
  }
 +
@@ -538,6 +551,17 @@ index cedff37..7affef8 100644
 +            cookies.nativeTicket.capture(http, cookies: cookies)
              client.refreshAuthState()
              return LoginResponse(
+diff --git a/DouTV/DouyinScripts.swift b/DouTV/DouyinScripts.swift
+index 2f09380..ee61e83 100644
+--- a/DouTV/DouyinScripts.swift
++++ b/DouTV/DouyinScripts.swift
+@@ -410,4 +410,6 @@ enum DouyinScripts {
+         id: String(item.danmaku_id || ''),
+         text: item.text,
++        likes: ((n) => n != null && n !== '' && Number.isSafeInteger(Number(n)) && Number(n) >= 0
++            ? Number(n) : null)(item.digg_count ?? item.like_count ?? item.diggCount ?? item.likeCount),
+         offset: (item.offset_time || 0) / 1000
+       }));
 diff --git a/DouTV/DouyinSession.swift b/DouTV/DouyinSession.swift
 index 9521e4b..2e11304 100644
 --- a/DouTV/DouyinSession.swift
@@ -674,10 +698,10 @@ index 5b742ec..0e1c6a2 100644
          try Task.checkCancellation()
          do {
 diff --git a/DouTV/FeedViewModel.swift b/DouTV/FeedViewModel.swift
-index 1b57880..b97a38a 100644
+index 1b57880..1178293 100644
 --- a/DouTV/FeedViewModel.swift
 +++ b/DouTV/FeedViewModel.swift
-@@ -109,4 +109,9 @@ final class FeedViewModel: ObservableObject {
+@@ -109,4 +109,22 @@ final class FeedViewModel: ObservableObject {
      @Published private(set) var startsMuted = false
      @Published private(set) var autoNext = false
 +    @Published private(set) var timedMinutes: Int?
@@ -685,9 +709,22 @@ index 1b57880..b97a38a 100644
 +    private var timedBudget: TimeInterval = 0
 +    private var timedTick: TimeInterval?
 +    private var stopAfterID: String?
++    private var readingVideoID: String?
++    private var endedWhileReading: String?
++    private var likeRequests = Set<String>()
++
++    func setReadingComments(_ reading: Bool) {
++        readingVideoID = reading ? current?.id : nil
++        if !reading, let id = endedWhileReading {
++            endedWhileReading = nil
++            if current?.id == id && !playback.isPlaying {
++                showToast("已播完 · 按下看下一条，按播放重看")
++            }
++        }
++    }
      @Published private(set) var watchLaterMutatingItemID: String?
      @Published private(set) var videoQuality: FeedVideoQuality = .auto
-@@ -319,6 +324,16 @@ final class FeedViewModel: ObservableObject {
+@@ -319,9 +337,27 @@ final class FeedViewModel: ObservableObject {
              }
              .store(in: &cancellables)
 +        playback.onPlaybackTick = { [weak self] playing in
@@ -696,6 +733,13 @@ index 1b57880..b97a38a 100644
          playback.onEnded = { [weak self] in
 -            guard let self else { return }
 +            guard let self, self.selectedChannel != .live || self.authorPlaybackContext != nil else { return }
++            if let id = self.readingVideoID, self.current?.id == id {
++                self.endedWhileReading = id
++                self.stopAfterID = nil
++                self.playback.pause()
++                self.playerState.playingDidChange(false)
++                return
++            }
 +            if let id = self.stopAfterID, self.current?.id == id {
 +                self.stopAfterID = nil
 +                self.playback.pause()
@@ -705,7 +749,19 @@ index 1b57880..b97a38a 100644
 +            }
              switch ShortCompletionPolicy.action(autoAdvanceEnabled: self.autoNext) {
              case .replayCurrent:
-@@ -1168,8 +1183,43 @@ final class FeedViewModel: ObservableObject {
+                 self.playback.replay()
++                if self.playback.isPlaying && self.playbackRate > 0 { self.playback.setRate(self.playbackRate) }
+             case .advanceToNext:
+                 self.advance(.next)
+@@ -1077,5 +1113,7 @@ final class FeedViewModel: ObservableObject {
+ 
+     func togglePlayback() {
++        endedWhileReading = nil
+         playback.togglePlayback()
++        if playback.isPlaying && playbackRate > 0 { playback.setRate(playbackRate) }
+         playerState.playingDidChange(playback.isPlaying)
+         if playback.isPlaying {
+@@ -1168,8 +1206,43 @@ final class FeedViewModel: ObservableObject {
      }
  
 +    var autoplaySummary: String {
@@ -752,14 +808,45 @@ index 1b57880..b97a38a 100644
 +        setAutoplay(minutes: autoNext ? 0 : nil)
      }
  
-@@ -1178,5 +1228,5 @@ final class FeedViewModel: ObservableObject {
+@@ -1178,5 +1251,5 @@ final class FeedViewModel: ObservableObject {
          isMuted = false
          startsMuted = false
 -        autoNext = true
 +        setAutoplay(minutes: 0)
          videoQuality = .auto
          ambientEnabled = true
-@@ -1484,23 +1534,31 @@ final class FeedViewModel: ObservableObject {
+@@ -1392,4 +1465,7 @@ final class FeedViewModel: ObservableObject {
+     func toggleLike() {
+         guard let item = current else { return }
++        let scope = cacheScope
++        let key = commentMemoryKey(item.id)
++        guard likeRequests.insert(key).inserted else { return }
+         let wanted = !liked.contains(item.id)
+         if wanted {
+@@ -1398,9 +1474,14 @@ final class FeedViewModel: ObservableObject {
+             liked.remove(item.id)
+         }
+-        guard !usesFixture else { return }
++        guard !usesFixture else { likeRequests.remove(key); return }
+         Task {
++            defer { likeRequests.remove(key) }
+             do {
+                 try await client.setLiked(item, liked: wanted)
++                if cacheScope == scope, current?.id == item.id {
++                    showToast(wanted ? "已点赞" : "已取消点赞")
++                }
+             } catch {
++                guard cacheScope == scope else { return }
+                 if wanted {
+                     liked.remove(item.id)
+@@ -1408,5 +1489,5 @@ final class FeedViewModel: ObservableObject {
+                     liked.insert(item.id)
+                 }
+-                showToast("点赞同步失败：\(error.localizedDescription)")
++                if current?.id == item.id { showToast("点赞同步失败，请重试") }
+             }
+         }
+@@ -1484,23 +1565,31 @@ final class FeedViewModel: ObservableObject {
      }
  
 +    private func switchCommentSource(to cacheKey: String) {
@@ -801,31 +888,159 @@ index 1b57880..b97a38a 100644
 +            switchCommentSource(to: cacheKey)
          }
          let cached = commentMemory[cacheKey]
-@@ -1566,4 +1624,5 @@ final class FeedViewModel: ObservableObject {
+@@ -1566,4 +1655,5 @@ final class FeedViewModel: ObservableObject {
          } catch {
              guard
 +                !Task.isCancelled,
                  generation == commentRequestGeneration,
                  current?.id == itemID,
-@@ -3243,4 +3302,5 @@ final class FeedViewModel: ObservableObject {
+@@ -1795,4 +1885,9 @@ final class FeedViewModel: ObservableObject {
+     func loadDanmaku(force: Bool = false) async {
+         guard let item = current else { return }
++        if !force && loadedDanmakuItemID == item.id && danmakuWindowTask == nil && !usesFixture {
++            startDanmakuWindowLoad(itemID: item.id, totalMilliseconds: Int(max(item.duration, 15) * 1000),
++                                   initialEndMilliseconds: 30_000)
++            return
++        }
+         if !force, danmakuLoading, danmakuLoadingItemID == item.id {
+             return
+@@ -1864,37 +1959,33 @@ final class FeedViewModel: ObservableObject {
+     ) {
+         guard initialEndMilliseconds < totalMilliseconds else { return }
++        let generation = danmakuLoadGeneration
+         danmakuWindowTask = Task { [weak self] in
+-            guard let self else { return }
+-            var start = initialEndMilliseconds
+-            var rounds = 0
+-            while start < totalMilliseconds,
+-                  rounds < 40,
+-                  !Task.isCancelled {
+-                try? await Task.sleep(for: .milliseconds(600))
+-                guard !Task.isCancelled else { return }
+-                guard
+-                    let currentItem = self.current,
+-                    currentItem.id == itemID
+-                else {
+-                    return
+-                }
+-                let end = min(start + 30_000, totalMilliseconds)
++            var cursors = [0: initialEndMilliseconds]
++            var failures = [Int: Int]()
++            while !Task.isCancelled {
++                try? await Task.sleep(for: .milliseconds(550))
++                guard let self, !Task.isCancelled, generation == self.danmakuLoadGeneration,
++                      let currentItem = self.current, currentItem.id == itemID else { return }
++                let time = self.playback.currentTime
++                guard time.isFinite else { continue }
++                let here = max(0, Int(time / 30))
++                let candidates = [here, here + 1, here - 1, here + 2]
++                guard let slot = candidates.first(where: {
++                    $0 >= 0 && (failures[$0] ?? 0) < 3 &&
++                    (cursors[$0] ?? ($0 * 30_000)) < min(($0 + 1) * 30_000, totalMilliseconds)
++                }) else { continue }
++                let start = cursors[slot] ?? (slot * 30_000)
++                let end = min((slot + 1) * 30_000, totalMilliseconds)
+                 do {
+                     let batch = try await self.client.fetchDanmaku(
+-                        for: currentItem,
+-                        durationMilliseconds: totalMilliseconds,
+-                        startMilliseconds: start,
+-                        endMilliseconds: end
++                        for: currentItem, durationMilliseconds: totalMilliseconds,
++                        startMilliseconds: start, endMilliseconds: end
+                     )
+-                    guard self.current?.id == itemID else { return }
++                    guard !Task.isCancelled, generation == self.danmakuLoadGeneration,
++                          self.current?.id == itemID else { return }
+                     self.mergeDanmaku(batch)
+-                    start = self.nextDanmakuWindowStart(
+-                        batch,
+-                        previousStart: start,
+-                        end: end
+-                    )
+-                    rounds += 1
++                    cursors[slot] = min(end, self.nextDanmakuWindowStart(batch, previousStart: start, end: end))
+                 } catch {
+-                    return
++                    failures[slot, default: 0] += 1
+                 }
+             }
+@@ -1905,8 +1996,7 @@ final class FeedViewModel: ObservableObject {
+         guard !batch.isEmpty else { return }
+         var seen = Set(danmakuItems.map(\.id))
+-        danmakuItems.append(
+-            contentsOf: batch.filter { seen.insert($0.id).inserted }
+-        )
+-        danmakuItems.sort { $0.offset < $1.offset }
++        let additions = batch.filter { seen.insert($0.id).inserted }
++        guard !additions.isEmpty else { return }
++        danmakuItems = (danmakuItems + additions).sorted { $0.offset < $1.offset }
+     }
+ 
+@@ -1933,4 +2023,5 @@ final class FeedViewModel: ObservableObject {
+             return false
+         }
++        let origin = commentMemoryKey(item.id)
+         danmakuPosting = true
+         danmakuError = nil
+@@ -1942,10 +2033,11 @@ final class FeedViewModel: ObservableObject {
+                 offset: offset
+             )
+-            danmakuItems.append(posted)
+-            danmakuItems.sort { $0.offset < $1.offset }
++            guard current?.id == item.id, commentMemoryKey(item.id) == origin else { return false }
++            mergeDanmaku([posted])
+             loadedDanmakuItemID = item.id
+             showToast("弹幕已发送")
+             return true
+         } catch {
++            guard current?.id == item.id, commentMemoryKey(item.id) == origin else { return false }
+             danmakuError = error.localizedDescription
+             return false
+@@ -1965,4 +2057,5 @@ final class FeedViewModel: ObservableObject {
+             return false
+         }
++        let origin = commentMemoryKey(item.id)
+         commentsPosting = true
+         commentError = nil
+@@ -1975,4 +2068,5 @@ final class FeedViewModel: ObservableObject {
+                 replyToReplyID: replyToReplyID
+             ) {
++                guard current?.id == item.id, commentMemoryKey(item.id) == origin else { return false }
+                 if insertAsTopLevel {
+                     comments.insert(posted, at: 0)
+@@ -1980,9 +2074,12 @@ final class FeedViewModel: ObservableObject {
+                 }
+             } else {
++                guard current?.id == item.id, commentMemoryKey(item.id) == origin else { return false }
+                 await loadComments()
+             }
++            guard current?.id == item.id, commentMemoryKey(item.id) == origin else { return false }
+             showToast("评论已发表")
+             return true
+         } catch {
++            guard current?.id == item.id, commentMemoryKey(item.id) == origin else { return false }
+             commentError = error.localizedDescription
+             return false
+@@ -3243,4 +3340,5 @@ final class FeedViewModel: ObservableObject {
  
      func pauseForInactivity() {
 +        accountPlaybackTime(false)
          recommendationSeenHistory.flush()
          cancelUpcomingMediaPrefetch()
-@@ -3253,4 +3313,5 @@ final class FeedViewModel: ObservableObject {
+@@ -3253,4 +3351,5 @@ final class FeedViewModel: ObservableObject {
  
      func beginCover() {
 +        accountPlaybackTime(false)
          cancelUpcomingMediaPrefetch()
          shouldResumeAfterInactivity = playback.isPlaying
-@@ -3284,4 +3345,5 @@ final class FeedViewModel: ObservableObject {
+@@ -3284,4 +3383,5 @@ final class FeedViewModel: ObservableObject {
  
      func setFeedPresentationActive(_ active: Bool) {
 +        if !active { accountPlaybackTime(false) }
          feedPresentationActive = active
          if active {
-@@ -3531,4 +3593,7 @@ final class FeedViewModel: ObservableObject {
+@@ -3531,4 +3631,7 @@ final class FeedViewModel: ObservableObject {
              recommendationSeenHistory.mark(item.id)
          }
 +        accountPlaybackTime(false)
@@ -833,14 +1048,14 @@ index 1b57880..b97a38a 100644
 +        switchCommentSource(to: commentMemoryKey(item.id))
          if loadedDanmakuItemID != item.id {
              danmakuLoadGeneration &+= 1
-@@ -3550,5 +3615,5 @@ final class FeedViewModel: ObservableObject {
+@@ -3550,5 +3653,5 @@ final class FeedViewModel: ObservableObject {
          )
          let sourceURL = playbackURLs.first
 -        let upcomingSources = upcomingPlaybackSources()
 +        let upcomingSources = feedPresentationActive || authorPlaybackContext != nil ? upcomingPlaybackSources() : []
          prefetchUpcomingMedia()
          playback.load(
-@@ -3589,11 +3654,11 @@ final class FeedViewModel: ObservableObject {
+@@ -3589,11 +3692,11 @@ final class FeedViewModel: ObservableObject {
  
      private func upcomingPlaybackSources(
 -        limit: Int = 3
@@ -855,7 +1070,7 @@ index 1b57880..b97a38a 100644
 +                ).first else {
                      return nil
                  }
-@@ -3612,5 +3677,6 @@ final class FeedViewModel: ObservableObject {
+@@ -3612,5 +3715,6 @@ final class FeedViewModel: ObservableObject {
      private func prefetchUpcomingMedia() {
          cancelUpcomingMediaPrefetch()
 -        let items = upcomingItems(limit: 3)
@@ -996,10 +1211,10 @@ index 453d163..a7755ff 100644
                  self.onEnded?()
              }
 diff --git a/DouTV/TVCommentsPanel.swift b/DouTV/TVCommentsPanel.swift
-index 6ad9285..7bc321e 100644
+index 6ad9285..67e84b1 100644
 --- a/DouTV/TVCommentsPanel.swift
 +++ b/DouTV/TVCommentsPanel.swift
-@@ -4,4 +4,7 @@ import SwiftUI
+@@ -4,8 +4,15 @@ import SwiftUI
  struct TVCommentsPanel: View {
      @ObservedObject var model: FeedViewModel
 +    @AppStorage("tv.comments.size") private var commentSize = 25
@@ -1007,19 +1222,28 @@ index 6ad9285..7bc321e 100644
 +    let onVideo: () -> Void
      let onClose: () -> Void
      @Environment(\.resetFocus) private var resetFocus
-@@ -22,9 +25,10 @@ struct TVCommentsPanel: View {
+     @FocusState private var focused: CommentFocus?
+     @State private var showComposer = false
++    @State private var showReactions = false
++    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
++    @AppStorage("tv.danmaku.top") private var topCount = 0
++    private var panelShape: RoundedRectangle { RoundedRectangle(cornerRadius: 42, style: .continuous) }
+     @State private var showDanmakuComposer = false
+     @State private var showLogin = false
+@@ -22,9 +29,10 @@ struct TVCommentsPanel: View {
  
      private enum CommentFocus: Hashable {
 +        case video, close
          case tab(PanelTab)
-         case compose
+-        case compose
++        case compose, reactions
          case danmakuCompose
          case reaction(String)
 -        case replies(String)
 +        case write(String)
          case comment(String)
          case like(String)
-@@ -45,5 +49,83 @@ struct TVCommentsPanel: View {
+@@ -45,5 +53,83 @@ struct TVCommentsPanel: View {
      }
  
 +    @State private var targetRow: CommentFocus?
@@ -1103,28 +1327,25 @@ index 6ad9285..7bc321e 100644
 +    private var panelContent: some View {
          VStack(spacing: 0) {
              header
-@@ -52,28 +134,44 @@ struct TVCommentsPanel: View {
-                 replyThreadDetail(replyThread)
+@@ -53,5 +139,4 @@ struct TVCommentsPanel: View {
              } else {
--                tabSelector
+                 tabSelector
 -                Divider().overlay(Color.white.opacity(0.1))
--                composerAndReactions
--                Divider().overlay(Color.white.opacity(0.12))
-+                if reading {
-+                    tabSelector
-+                    Divider().overlay(Color.white.opacity(0.1))
-+                    composerAndReactions
-+                    Divider().overlay(Color.white.opacity(0.12))
-+                }
-                 content
+                 composerAndReactions
+                 Divider().overlay(Color.white.opacity(0.12))
+@@ -59,21 +144,40 @@ struct TVCommentsPanel: View {
              }
          }
 -        .tvFrostedPanel(shape: TVDesign.floatingPageShape, elevated: false)
-+        .padding(.vertical, TVDesign.trailingPanelScreenInset)
++        .padding(.vertical, 24)
 +        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
++        .background(Color.black.opacity(reduceTransparency ? 0.95 : 0.42))
 +        .background(.ultraThinMaterial)
-+        .overlay(alignment: .leading) {
-+            Rectangle().fill(reading ? TVDesign.accent : Color.clear).frame(width: 3)
++        .clipShape(panelShape)
++        .overlay {
++            panelShape.strokeBorder(reading ? TVDesign.accent : Color.white.opacity(0.28),
++                                    lineWidth: reading ? 3 : 1)
++                .allowsHitTesting(false)
 +        }
          .focusSection()
          .focusScope(panelFocusScope)
@@ -1149,6 +1370,7 @@ index 6ad9285..7bc321e 100644
 -            focused = .compose
 -            resetFocus(in: panelFocusScope)
 +        .onChange(of: reading) { _, active in
++            if !active { showReactions = false }
 +            moveSerial &+= 1
 +            targetRow = nil
 +            guard active else { focused = nil; return }
@@ -1164,7 +1386,7 @@ index 6ad9285..7bc321e 100644
 +        .onChange(of: model.comments.first?.id) { _, _ in focusFirstComment() }
          .onChange(of: selectedTab) { _, tab in
              if tab == .danmaku {
-@@ -82,8 +180,8 @@ struct TVCommentsPanel: View {
+@@ -82,8 +186,8 @@ struct TVCommentsPanel: View {
          }
          .onChange(of: model.commentLoadError) { _, error in
 -            guard error != nil, selectedTab == .comments else { return }
@@ -1175,15 +1397,20 @@ index 6ad9285..7bc321e 100644
 +                guard reading, model.commentLoadError != nil else { return }
                  focused = .commentsRetry
                  resetFocus(in: panelFocusScope)
-@@ -170,18 +268,47 @@ struct TVCommentsPanel: View {
+@@ -170,18 +274,61 @@ struct TVCommentsPanel: View {
      }
  
 +    private var controlsHint: String {
-+        if !reading { return "↑↓ 换视频   ·   ← 读评论   ·   返回关闭" }
-+        if replyThread != nil { return "↑↓ 翻回复   ·   返回收起回复" }
-+        if selectedTab == .danmaku { return "↑↓ 浏览弹幕   ·   返回关闭" }
-+        if model.comments.isEmpty { return "选「回视频」保留分屏   ·   返回关闭" }
-+        return "↑↓ 翻评论   ·   确认看回复   ·   → 更多\n← 回视频，保留分屏   ·   返回关闭"
++        if !reading { return "控制视频  ·  ↑↓ 换片  ·  ← 读评论\n右键快进 15 秒  ·  返回关分屏" }
++        if replyThread != nil { return "控制回复  ·  ↑↓ 翻阅\n返回收起回复，回到原评论" }
++        if selectedTab == .danmaku {
++            if topCount > 0 && !model.danmakuItems.isEmpty && !model.danmakuItems.contains(where: { $0.likes != nil }) {
++                return "暂无点赞数据，按普通模式播放\n↑↓ 浏览弹幕  ·  选「回视频」换片"
++            }
++            return "控制弹幕  ·  ↑↓ 浏览  ·  确认跳转\n选「回视频」换片  ·  返回关分屏"
++        }
++        if model.comments.isEmpty { return "控制评论  ·  ← 回视频换片\n返回关分屏" }
++        return "控制评论  ·  ↑↓ 翻阅  ·  ← 回视频换片\n确认看回复  ·  → 更多  ·  返回关分屏"
 +    }
 +
      private var header: some View {
@@ -1200,12 +1427,17 @@ index 6ad9285..7bc321e 100644
 +                    .lineLimit(1)
                      .foregroundStyle(TVDesign.secondaryText)
 +                Spacer(minLength: 4)
-+                if reading && replyThread == nil {
++                if replyThread == nil {
 +                    Button("回视频", action: onVideo)
 +                        .font(.system(size: 22, weight: .medium))
 +                        .buttonStyle(TVFocusedButtonStyle(shape: AnyShape(Capsule())))
 +                        .focused($focused, equals: .video)
 +                        .accessibilityIdentifier("doutv.comments.video")
++                        .onMoveCommand { direction in
++                            if direction == .left { onVideo() }
++                            else if direction == .right { focused = .close }
++                            else if direction == .down { focused = .tab(selectedTab) }
++                        }
 +                }
 +                Button(action: handleExit) {
 +                    Image(systemName: replyThread == nil ? "xmark" : "chevron.backward")
@@ -1221,7 +1453,11 @@ index 6ad9285..7bc321e 100644
 +            Text(controlsHint)
 +                .font(.system(size: 23, weight: .medium))
 +                .lineSpacing(5).lineLimit(2).minimumScaleFactor(0.82)
-+                .foregroundStyle(reading ? Color.white : TVDesign.accent)
++                .foregroundStyle(.white)
++                .padding(.horizontal, 16).padding(.vertical, 9)
++                .frame(maxWidth: .infinity, minHeight: 77, alignment: .leading)
++                .background(reading ? TVDesign.accent.opacity(0.32) : Color.blue.opacity(0.35),
++                            in: RoundedRectangle(cornerRadius: 19, style: .continuous))
 +                .accessibilityIdentifier("doutv.comments.hint")
          }
          .padding(.horizontal, TVDesign.panelHeaderInset)
@@ -1230,14 +1466,57 @@ index 6ad9285..7bc321e 100644
 +        .padding(.vertical, 14)
      }
  
-@@ -357,4 +484,6 @@ struct TVCommentsPanel: View {
+@@ -238,5 +385,6 @@ struct TVCommentsPanel: View {
+ 
+     private var commentComposerAndReactions: some View {
+-        VStack(spacing: TVDesign.controlSpacing) {
++        VStack(spacing: 8) {
++            HStack(spacing: 10) {
+             Button {
+                 replyTarget = nil
+@@ -247,6 +395,5 @@ struct TVCommentsPanel: View {
+                     Text("写评论")
+                     Spacer()
+-                    Text("支持系统听写")
+-                        .foregroundStyle(TVDesign.secondaryText)
++
+                 }
+                 .font(.system(size: TVDesign.bodySize, weight: .semibold))
+@@ -258,4 +405,15 @@ struct TVCommentsPanel: View {
+             .focused($focused, equals: .compose)
+             .accessibilityIdentifier("doutv.comments.compose")
++            Button {
++                showReactions.toggle()
++                if showReactions { focused = .reaction("👍") }
++            } label: {
++                Image(systemName: "face.smiling").font(.system(size: 30)).frame(width: 70, height: 68)
++            }
++            .buttonStyle(TVPanelWideButtonStyle())
++            .accessibilityLabel("快捷表情")
++            .focused($focused, equals: .reactions)
++            }
++            if showReactions {
+ 
+             HStack(spacing: TVDesign.controlSpacing) {
+@@ -274,8 +432,9 @@ struct TVCommentsPanel: View {
+                     .accessibilityIdentifier("doutv.comments.reaction")
+                 }
++                }
+             }
+         }
+         .padding(.horizontal, TVDesign.panelContentInset)
+-        .padding(.vertical, 18)
++        .padding(.vertical, 9)
+     }
+ 
+@@ -357,4 +516,6 @@ struct TVCommentsPanel: View {
                                  .buttonStyle(CommentRowButtonStyle())
                                  .focused($focused, equals: .reply(reply.id))
 +                                .onMoveCommand { moveReader($0, item: reply, inThread: true) }
 +                                .id(CommentFocus.reply(reply.id))
                                  .onAppear {
                                      if reply.id == replyThreadItems.last?.id,
-@@ -414,4 +543,8 @@ struct TVCommentsPanel: View {
+@@ -414,4 +575,8 @@ struct TVCommentsPanel: View {
              .buttonStyle(TVPanelWideButtonStyle())
              .focused($focused, equals: .replyRoot)
 +            .onMoveCommand { direction in
@@ -1246,14 +1525,23 @@ index 6ad9285..7bc321e 100644
 +            }
              .accessibilityIdentifier("doutv.comment.reply.root")
              .padding(.horizontal, TVDesign.panelContentInset)
-@@ -478,5 +611,5 @@ struct TVCommentsPanel: View {
+@@ -461,4 +626,8 @@ struct TVCommentsPanel: View {
+                 .focused($focused, equals: .commentsRetry)
+                 .accessibilityIdentifier("doutv.comments.retry")
++                .onMoveCommand { direction in
++                    if direction == .left { onVideo() }
++                    if direction == .up { focused = .compose }
++                }
+             }
+             .frame(maxWidth: .infinity, maxHeight: .infinity)
+@@ -478,5 +647,5 @@ struct TVCommentsPanel: View {
                          commentEntry(comment)
                              .onAppear {
 -                                if comment.id == model.comments.last?.id,
 +                                if reading, comment.id == model.comments.last?.id,
                                     model.commentHasMore,
                                     !model.commentsLoading {
-@@ -611,13 +744,23 @@ struct TVCommentsPanel: View {
+@@ -611,13 +780,23 @@ struct TVCommentsPanel: View {
          return VStack(alignment: .leading, spacing: 0) {
              Button {
 -                replyTarget = displayed
@@ -1281,14 +1569,14 @@ index 6ad9285..7bc321e 100644
 +                "\(comment.name)的评论：\(comment.text)。确认查看回复，右键操作"
              )
              .accessibilityIdentifier("doutv.comment")
-@@ -625,5 +768,5 @@ struct TVCommentsPanel: View {
+@@ -625,5 +804,5 @@ struct TVCommentsPanel: View {
              if let translated = model.translatedComment(comment.id) {
                  Text(translated)
 -                    .font(.system(size: TVDesign.bodySize, weight: .medium))
 +                    .font(.system(size: CGFloat(commentSize), weight: .medium))
                      .foregroundStyle(.white.opacity(0.9))
                      .padding(.horizontal, TVDesign.panelContentInset)
-@@ -634,24 +777,5 @@ struct TVCommentsPanel: View {
+@@ -634,23 +813,4 @@ struct TVCommentsPanel: View {
              }
  
 -            if displayed.replies > 0, replyThread == nil {
@@ -1310,11 +1598,9 @@ index 6ad9285..7bc321e 100644
 -                .padding(.horizontal, TVDesign.panelContentInset)
 -            }
 -
--            commentActions(comment)
-+            if reading { commentActions(comment) }
+             commentActions(comment)
          }
-     }
-@@ -660,4 +784,18 @@ struct TVCommentsPanel: View {
+@@ -660,4 +820,18 @@ struct TVCommentsPanel: View {
          let displayed = model.displayedComment(comment)
          return HStack(spacing: 12) {
 +            Button("回复") {
@@ -1333,28 +1619,29 @@ index 6ad9285..7bc321e 100644
 +            .accessibilityIdentifier("doutv.comment.write")
              Button {
                  Task { await model.toggleCommentLike(comment) }
-@@ -785,5 +923,5 @@ struct TVCommentsPanel: View {
+@@ -785,5 +959,5 @@ struct TVCommentsPanel: View {
                  }
                  Text(comment.text)
 -                    .font(.system(size: TVDesign.bodySize, weight: .regular))
 +                    .font(.system(size: CGFloat(commentSize), weight: .regular))
                      .foregroundStyle(.white)
                      .multilineTextAlignment(.leading)
-@@ -824,4 +962,6 @@ struct TVCommentsPanel: View {
+@@ -824,4 +998,7 @@ struct TVCommentsPanel: View {
  
      private func openReplyThread(_ comment: CommentItem) {
++        showReactions = false
 +        threadSerial &+= 1
 +        replyThreadLoading = false
          replyThread = comment
          replyThreadItems = []
-@@ -834,4 +974,6 @@ struct TVCommentsPanel: View {
+@@ -834,4 +1011,6 @@ struct TVCommentsPanel: View {
      private func closeReplyThread() {
          guard let thread = replyThread else { return }
 +        threadSerial &+= 1
 +        replyThreadLoading = false
          withAnimation(.easeInOut(duration: 0.18)) {
              replyThread = nil
-@@ -841,10 +983,11 @@ struct TVCommentsPanel: View {
+@@ -841,11 +1020,15 @@ struct TVCommentsPanel: View {
          Task { @MainActor in
              try? await Task.sleep(for: .milliseconds(140))
 -            focused = .replies(thread.id)
@@ -1365,10 +1652,15 @@ index 6ad9285..7bc321e 100644
      }
  
      private func handleExit() {
+-        if replyThread != nil {
 +        guard reading else { return }
-         if replyThread != nil {
++        if showReactions && replyThread == nil {
++            showReactions = false
++            focused = .reactions
++        } else if replyThread != nil {
              closeReplyThread()
-@@ -865,5 +1008,6 @@ struct TVCommentsPanel: View {
+         } else {
+@@ -865,5 +1048,6 @@ struct TVCommentsPanel: View {
          }
          replyThreadLoading = true
 -        defer { replyThreadLoading = false }
@@ -1376,21 +1668,21 @@ index 6ad9285..7bc321e 100644
 +        defer { if request == threadSerial { replyThreadLoading = false } }
          do {
              let page = try await model.fetchCommentReplies(
-@@ -871,5 +1015,5 @@ struct TVCommentsPanel: View {
+@@ -871,5 +1055,5 @@ struct TVCommentsPanel: View {
                  cursor: reset ? 0 : replyThreadCursor
              )
 -            guard replyThread?.id == thread.id else { return }
 +            guard threadSerial == request, replyThread?.id == thread.id else { return }
              var seen = Set(replyThreadItems.map(\.id))
              replyThreadItems.append(
-@@ -883,5 +1027,5 @@ struct TVCommentsPanel: View {
+@@ -883,5 +1067,5 @@ struct TVCommentsPanel: View {
              }
          } catch {
 -            guard replyThread?.id == thread.id else { return }
 +            guard threadSerial == request, replyThread?.id == thread.id else { return }
              replyThreadError = error.localizedDescription
              if reset {
-@@ -893,6 +1037,8 @@ struct TVCommentsPanel: View {
+@@ -893,6 +1077,8 @@ struct TVCommentsPanel: View {
      private func focusFirstReply() async {
          try? await Task.sleep(for: .milliseconds(160))
 +        guard replyThread != nil else { return }
@@ -1400,14 +1692,14 @@ index 6ad9285..7bc321e 100644
 +            return
          } else if replyThreadError != nil {
              focused = .replyRetry
-@@ -905,4 +1051,5 @@ struct TVCommentsPanel: View {
+@@ -905,4 +1091,5 @@ struct TVCommentsPanel: View {
      private func focusReplyError() async {
          try? await Task.sleep(for: .milliseconds(120))
 +        guard replyThread != nil else { return }
          focused = .replyRetry
          resetFocus(in: panelFocusScope)
 diff --git a/DouTV/TVDanmakuOverlay.swift b/DouTV/TVDanmakuOverlay.swift
-index bde9c18..2ae5342 100644
+index bde9c18..aa626ec 100644
 --- a/DouTV/TVDanmakuOverlay.swift
 +++ b/DouTV/TVDanmakuOverlay.swift
 @@ -1,2 +1,5 @@
@@ -1468,7 +1760,13 @@ index bde9c18..2ae5342 100644
 +        let multiplier = min(1.5, max(0.5, speedMultiplier))
          var freeAt = Array(
              repeating: -Double.infinity,
-@@ -106,6 +91,6 @@ enum TVFeedDanmakuLayout {
+@@ -85,4 +70,5 @@ enum TVFeedDanmakuLayout {
+                 continue
+             }
++            if Task.isCancelled { return [] }
+             let normalized = normalize(item.text)
+             guard !normalized.isEmpty else { continue }
+@@ -106,6 +92,6 @@ enum TVFeedDanmakuLayout {
              }
  
 -            let width = estimatedWidth(item.text)
@@ -1477,18 +1775,99 @@ index bde9c18..2ae5342 100644
 +            let travel = travelSeconds(width: width, screen: size.width) / multiplier
              let speed = (size.width + width) / CGFloat(travel)
              var lane = 0
-@@ -197,10 +182,4 @@ enum TVFeedDanmakuLayout {
+@@ -197,8 +183,88 @@ enum TVFeedDanmakuLayout {
          .joined()
      }
--
++}
+ 
 -    private static func estimatedWidth(_ text: String) -> CGFloat {
 -        text.unicodeScalars.reduce(CGFloat(6)) { width, scalar in
 -            width + (scalar.value < 0x2E80 ? 10 : 18)
--        }
--    }
- }
- 
-@@ -209,97 +188,33 @@ struct TVDanmakuOverlay: View {
++// Rank only within a media-time bucket, never by arrival order.
++enum CaptionSelection {
++    static func select(_ items: [DouyinDanmakuItem], limit: Int) -> [DouyinDanmakuItem] {
++        guard limit > 0 else { return items }
++        let groups = Dictionary(grouping: items.filter { $0.offset.isFinite && $0.offset >= 0 }) {
++            floor($0.offset / 30)
++        }
++        var result: [DouyinDanmakuItem] = []
++        for key in groups.keys.sorted() {
++            guard let group = groups[key] else { continue }
++            let ranked = group.filter { ($0.likes ?? 0) > 0 }.sorted {
++                if $0.likes != $1.likes { return ($0.likes ?? 0) > ($1.likes ?? 0) }
++                if $0.offset != $1.offset { return $0.offset < $1.offset }
++                return $0.id < $1.id
++            }
++            if ranked.isEmpty {
++                if !group.contains(where: { $0.likes != nil }) { result += group }
++            } else {
++                result += ranked.prefix(limit)
++            }
++        }
++        return result.sorted { $0.offset == $1.offset ? $0.id < $1.id : $0.offset < $1.offset }
++    }
++}
++
++private func captionString(_ text: String, size: CGFloat) -> NSAttributedString {
++    NSAttributedString(string: text, attributes: [
++        .font: UIFont.systemFont(ofSize: size, weight: .semibold),
++        .foregroundColor: UIColor.white,
++        .strokeColor: UIColor.black.withAlphaComponent(0.72),
++        .strokeWidth: -2.5
++    ])
++}
++
++struct CaptionPreview: UIViewRepresentable {
++    let pointSize: Int
++    let speed: Int
++    let rows: Int
++
++    func makeUIView(context: Context) -> PreviewHost { PreviewHost() }
++    func updateUIView(_ host: PreviewHost, context: Context) {
++        host.configure(pointSize, speed, rows)
++    }
++
++    final class PreviewHost: UIView {
++        private var lastSize = CGSize.zero
++        private var settings = [Int]()
++        func configure(_ points: Int, _ percent: Int, _ count: Int) {
++            let values = [points, percent, count]
++            guard settings != values else { return }
++            settings = values
++            lastSize = .zero
++            setNeedsLayout()
++        }
++        override func layoutSubviews() {
++            super.layoutSubviews()
++            guard settings.count == 3, bounds.width > 0, bounds.size != lastSize else { return }
++            lastSize = bounds.size
++            clipsToBounds = true
++            layer.sublayers?.forEach { $0.removeFromSuperlayer() }
++            let size = CGFloat(settings[0])
++            let step = max(TVFeedDanmakuLayout.laneHeight, size + 12)
++            for (index, sample) in ["今天的晚霞好漂亮！", "小柯基也在看电视"].enumerated() {
++                if index == 1 && settings[2] == 1 { break }
++                let label = CATextLayer()
++                let title = captionString(sample, size: size)
++                let width = ceil(title.size().width) + 6
++                label.contentsScale = max(2, traitCollection.displayScale)
++                label.string = title
++                label.alignmentMode = .center
++                label.bounds = CGRect(x: 0, y: 0, width: width, height: step)
++                label.position = CGPoint(x: bounds.midX, y: bounds.midY + (CGFloat(index) - 0.5) * step)
++                layer.addSublayer(label)
++                let scroll = CABasicAnimation(keyPath: "position.x")
++                scroll.fromValue = bounds.width + width / 2
++                scroll.toValue = -width / 2
++                scroll.duration = TVFeedDanmakuLayout.travelSeconds(width: width, screen: bounds.width) * 100 / Double(settings[1])
++                scroll.timeOffset = scroll.duration * (index == 0 ? 0.58 : 0.25)
++                scroll.repeatCount = .infinity
++                scroll.timingFunction = CAMediaTimingFunction(name: .linear)
++                label.add(scroll, forKey: "preview")
++            }
+         }
+     }
+@@ -209,114 +275,180 @@ struct TVDanmakuOverlay: View {
      @ObservedObject var playback: PlaybackController
      let density: FeedDanmakuDensity
 -    let playbackRate: Double
@@ -1500,7 +1879,10 @@ index bde9c18..2ae5342 100644
 +    @AppStorage("tv.danmaku.speed") private var selectedSpeed = 100
 +    private var pointSize: CGFloat { CGFloat(min(32, max(17, selectedSize))) }
      @State private var placements: [TVFeedDanmakuPlacement] = []
++    @AppStorage("tv.danmaku.top") private var topCount = 0
 +    @State private var revision = 0
++    @State private var layoutTask: Task<Void, Never>?
++    private var bucket: Double { playback.currentTime.isFinite ? floor(max(0, playback.currentTime) / 30) : 0 }
  
      var body: some View {
          GeometryReader { proxy in
@@ -1578,6 +1960,9 @@ index bde9c18..2ae5342 100644
 +            )
 +            .onAppear { rebuildLayout(size: proxy.size) }
 +            .onChange(of: items) { _, _ in rebuildLayout(size: proxy.size) }
++            .onDisappear { layoutTask?.cancel() }
++            .onChange(of: bucket) { _, _ in rebuildLayout(size: proxy.size) }
++            .onChange(of: topCount) { _, _ in rebuildLayout(size: proxy.size) }
 +            .onChange(of: selectedRows) { _, _ in rebuildLayout(size: proxy.size) }
 +            .onChange(of: selectedSize) { _, _ in rebuildLayout(size: proxy.size) }
 +            .onChange(of: selectedSpeed) { _, _ in rebuildLayout(size: proxy.size) }
@@ -1597,30 +1982,37 @@ index bde9c18..2ae5342 100644
 -        }
 -        .onChange(of: playbackRate) { _, _ in
 -            syncClock()
--        }
--    }
--
++    }
++
++    private func rebuildLayout(size: CGSize) {
++        layoutTask?.cancel()
++        let input = items, start = (bucket - 1) * 30
++        let font = pointSize, lanes = selectedRows, multiplier = Double(selectedSpeed) / 100
++        let top = topInset, mode = density, limit = topCount
++        layoutTask = Task { @MainActor in
++            let worker = Task.detached(priority: .userInitiated) {
++                // One preceding bucket covers even the slowest scroll and the duplicate filter.
++                let local = input.filter { $0.offset >= start && $0.offset < start + 90 }
++                let selected = CaptionSelection.select(local, limit: limit)
++                return TVFeedDanmakuLayout.make(
++                    items: selected, density: mode, size: size, topInset: top,
++                    pointSize: font, rows: lanes, speedMultiplier: multiplier
++                ).sorted { $0.start < $1.start }
++            }
++            let next = await withTaskCancellationHandler(operation: { await worker.value },
++                                                         onCancel: { worker.cancel() })
++            guard !Task.isCancelled else { return }
++            placements = next
++            revision &+= 1
+         }
+     }
++}
+ 
 -    private func regionTop(height: CGFloat) -> CGFloat {
 -        min(
 -            max(0, topInset + TVFeedDanmakuLayout.topSpacing),
 -            height / 3
 -        )
-     }
- 
-@@ -309,14 +224,122 @@ struct TVDanmakuOverlay: View {
-             density: density,
-             size: size,
--            topInset: topInset
--        )
-+            topInset: topInset,
-+            pointSize: pointSize,
-+            rows: selectedRows,
-+            speedMultiplier: Double(selectedSpeed) / 100
-+        ).sorted { $0.start < $1.start }
-+        revision &+= 1
-+    }
-+}
-+
 +// The player clock drives each linear animation. The periodic time update only
 +// schedules nearby captions. It never rewrites positions of moving captions.
 +private struct TVScrollingText: UIViewRepresentable {
@@ -1639,16 +2031,23 @@ index bde9c18..2ae5342 100644
 +        return host
      }
  
+-    private func rebuildLayout(size: CGSize) {
+-        placements = TVFeedDanmakuLayout.make(
+-            items: items,
+-            density: density,
+-            size: size,
+-            topInset: topInset
+-        )
++    func updateUIView(_ host: CaptionHost, context: Context) {
++        host.render(self)
+     }
+ 
 -    private func syncClock() {
 -        clock.sync(
 -            time: playback.currentTime,
 -            playing: playback.isPlaying,
 -            rate: playbackRate
 -        )
-+    func updateUIView(_ host: CaptionHost, context: Context) {
-+        host.render(self)
-+    }
-+
 +    static func dismantleUIView(_ host: CaptionHost, coordinator: ()) {
 +        host.clear()
 +    }
@@ -1658,13 +2057,17 @@ index bde9c18..2ae5342 100644
 +        private var active: [String: CATextLayer] = [:]
 +        private var revision = -1
 +        private var lastTime = -Double.infinity
-+        private var longest: Double = 0
++        private var pointSize: CGFloat = 0
++        private var top: CGFloat = 0
++        private var ends: [String: Double] = [:]
++        private let longest: Double = 18
 +
 +        func clear() {
 +            timeline?.removeFromSuperlayer()
 +            timeline?.playerItem = nil
 +            timeline = nil
 +            active.removeAll()
++            ends.removeAll()
 +            lastTime = -Double.infinity
 +            revision = -1
 +        }
@@ -1678,16 +2081,20 @@ index bde9c18..2ae5342 100644
 +            CATransaction.begin()
 +            CATransaction.setDisableActions(true)
 +            defer { CATransaction.commit() }
-+            if timeline?.playerItem !== item || revision != input.revision {
++            if timeline?.playerItem !== item || timeline?.bounds.size != input.size ||
++                pointSize != input.fontSize || top != input.top {
 +                clear()
-+                revision = input.revision
-+                longest = input.placements.reduce(0) { max($0, $1.duration) }
++                pointSize = input.fontSize
++                top = input.top
 +                let synced = AVSynchronizedLayer(playerItem: item)
 +                synced.frame = CGRect(origin: .zero, size: input.size)
 +                layer.addSublayer(synced)
 +                timeline = synced
 +            }
-+            guard let timeline, lastTime != input.time else { return }
++            guard let timeline, lastTime != input.time || revision != input.revision else { return }
++            // Do not restart animations when another network batch arrives.
++            let continuous = input.time >= lastTime && input.time - lastTime < 2
++            revision = input.revision
 +            lastTime = input.time
 +            let rows = input.placements
 +            var low = 0, high = rows.count
@@ -1701,15 +2108,11 @@ index bde9c18..2ae5342 100644
 +                if row.start > input.time + 1.5 { break }
 +                guard row.start + row.duration > input.time else { continue }
 +                keep.insert(row.id)
-+                if active[row.id] != nil { continue }
++                if continuous, let end = ends[row.id], end > input.time, active[row.id] != nil { continue }
++                active.removeValue(forKey: row.id)?.removeFromSuperlayer()
++                ends[row.id] = row.start + row.duration
 +                let text = CATextLayer()
-+                let attributes: [NSAttributedString.Key: Any] = [
-+                    .font: UIFont.systemFont(ofSize: input.fontSize, weight: .semibold),
-+                    .foregroundColor: UIColor.white,
-+                    .strokeColor: UIColor.black.withAlphaComponent(0.72),
-+                    .strokeWidth: -2.5
-+                ]
-+                let caption = NSAttributedString(string: row.text, attributes: attributes)
++                let caption = captionString(row.text, size: input.fontSize)
 +                let width = row.width
 +                let step = max(TVFeedDanmakuLayout.laneHeight, input.fontSize + 12)
 +                let y = input.top + CGFloat(row.lane) * step
@@ -1733,16 +2136,18 @@ index bde9c18..2ae5342 100644
 +                active[row.id] = text
 +            }
 +            for id in active.keys.filter({ !keep.contains($0) }) {
++                if continuous, let end = ends[id], end > input.time, end - longest <= input.time { continue }
++                ends.removeValue(forKey: id)
 +                active.removeValue(forKey: id)?.removeFromSuperlayer()
 +            }
 +        }
      }
  }
 diff --git a/DouTV/TVFeedScreen.swift b/DouTV/TVFeedScreen.swift
-index 304fc5c..8ed9397 100644
+index 304fc5c..6c6511f 100644
 --- a/DouTV/TVFeedScreen.swift
 +++ b/DouTV/TVFeedScreen.swift
-@@ -50,4 +50,10 @@ struct TVFeedScreen: View {
+@@ -50,4 +50,20 @@ struct TVFeedScreen: View {
      @State private var bufferingIndicatorTask: Task<Void, Never>?
      @State private var pagingLocked = false
 +    @State private var selectDelay: Task<Void, Never>?
@@ -1751,27 +2156,43 @@ index 304fc5c..8ed9397 100644
 +    @State private var ignoreSelectUntil: TimeInterval = 0
 +    @State private var railEnabled = false
 +    @State private var readingComments = false
++    @Environment(\.scenePhase) private var appPhase
++    @AppStorage("tv.hold.rate") private var boostPercent = 200
++    @AppStorage("tv.clean.mode") private var cleanMode = 1
++    @State private var quiet = false
++    @State private var wakeID = 0
++    @State private var boostRate: Float?
++    @State private var savedRate: Float = 1
++    @State private var boostItem: AVPlayerItem?
++    @State private var likePulse = false
++    @State private var pulseTask: Task<Void, Never>?
      @State private var seekFeedback: String?
      @State private var seekFeedbackTask: Task<Void, Never>?
-@@ -146,14 +152,22 @@ struct TVFeedScreen: View {
-     private var feedRoot: some View {
+@@ -147,13 +163,29 @@ struct TVFeedScreen: View {
          ZStack {
--            ambientBackdrop
+             ambientBackdrop
 -            feedContentLayer
 -            playbackLeadingIndicatorLayer
 -            playbackStatusLayer
 +            // Resize the same AVPlayer surface and its overlays together.
 +            ZStack {
-+                ambientBackdrop
 +                feedContentLayer
 +                playbackLeadingIndicatorLayer
 +                playbackStatusLayer
 +                progressHintLayer
 +                seekFeedbackLayer
 +                playbackFeedbackLayer
++                activityFeedback
 +            }
 +            .frame(maxWidth: .infinity, maxHeight: .infinity)
 +            .clipped()
++            .overlay {
++                if dockVisible && !commentsOwnFocus {
++                    RoundedRectangle(cornerRadius: 24, style: .continuous)
++                        .strokeBorder(.white.opacity(0.56), lineWidth: 3)
++                        .padding(10).allowsHitTesting(false)
++                }
++            }
 +            .padding(.trailing, dockVisible ? trailingPanelWidth : 0)
              sidePanelLayer
              toastLayer
@@ -1783,7 +2204,7 @@ index 304fc5c..8ed9397 100644
 +        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: dockVisible)
          // Playback overlays live in physical-screen coordinates. Applying the
          // 60 pt overscan margin explicitly here prevents SwiftUI's inherited
-@@ -183,10 +197,10 @@ struct TVFeedScreen: View {
+@@ -183,10 +215,10 @@ struct TVFeedScreen: View {
          .focusSection()
          .disabled(
 -            sidePanelVisible
@@ -1796,20 +2217,20 @@ index 304fc5c..8ed9397 100644
 +            panelOwnsFocus
                  || navigationVisible
                  || model.playback.playbackError != nil
-@@ -196,5 +210,5 @@ struct TVFeedScreen: View {
+@@ -196,5 +228,5 @@ struct TVFeedScreen: View {
      @ViewBuilder
      private var playbackStatusLayer: some View {
 -        if !sidePanelVisible {
 +        if !panelOwnsFocus {
              if let error = model.playback.playbackError {
                  playbackFailureView(error)
-@@ -260,5 +274,4 @@ struct TVFeedScreen: View {
+@@ -260,5 +292,4 @@ struct TVFeedScreen: View {
                  playback: model.playback,
                  density: model.danmakuDensity,
 -                playbackRate: Double(model.playbackRate),
                  topInset: TVDesign.topInset
              )
-@@ -383,41 +396,20 @@ struct TVFeedScreen: View {
+@@ -383,41 +414,18 @@ struct TVFeedScreen: View {
              .transition(.move(edge: .trailing).combined(with: .opacity))
              .zIndex(3)
 -        } else if showComments {
@@ -1857,24 +2278,92 @@ index 304fc5c..8ed9397 100644
 +                onClose: closeComments
 +            )
 +            .id(model.current?.id)
++            .padding(.vertical, 24)
++            .padding(.horizontal, 14)
 +            .frame(width: trailingPanelWidth)
 +            .frame(maxHeight: .infinity)
-+            .background(Color(red: 0.10, green: 0.11, blue: 0.15))
-+            .overlay(alignment: .leading) {
-+                Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1)
-+            }
 +            .disabled(!commentsOwnFocus)
 +            .frame(maxWidth: .infinity, alignment: .trailing)
              .transition(.move(edge: .trailing).combined(with: .opacity))
              .zIndex(2)
-@@ -480,5 +472,5 @@ struct TVFeedScreen: View {
+@@ -480,5 +488,5 @@ struct TVFeedScreen: View {
      private var progressHintLayer: some View {
          if let progressHint,
 -           !sidePanelVisible,
 +           !panelOwnsFocus,
             !isInitialLoading,
             !model.refreshing,
-@@ -513,9 +505,10 @@ struct TVFeedScreen: View {
+@@ -507,15 +515,79 @@ struct TVFeedScreen: View {
+     }
+ 
+-    private var feedInteractionLifecycle: some View {
++    private var chromeOpacity: Double {
++        guard quiet && playback.isPlaying && focused == .playback && !model.progressVisible &&
++              !panelOwnsFocus && !navigationVisible && !showLogin && boostRate == nil else { return 1 }
++        return cleanMode == 2 ? 0 : (cleanMode == 1 ? 0.28 : 1)
++    }
++
++    private func wakeChrome() {
++        quiet = false
++        wakeID &+= 1
++    }
++
++    @ViewBuilder private var activityFeedback: some View {
++        if let boostRate {
++            Label(String(format: "%g×  松开恢复", boostRate), systemImage: "forward.fill")
++                .font(.system(size: 28, weight: .semibold))
++                .padding(.horizontal, 24).padding(.vertical, 14)
++                .background(.black.opacity(0.75), in: Capsule())
++                .frame(maxHeight: .infinity, alignment: .top).padding(.top, 70)
++                .accessibilityIdentifier("doutv.speed.held")
++                .allowsHitTesting(false)
++        }
++        if likePulse {
++            Image(systemName: "heart.fill")
++                .font(.system(size: 94)).foregroundStyle(TVDesign.accent)
++                .transition(.scale.combined(with: .opacity)).allowsHitTesting(false)
++        }
++    }
++
++    private func stopBoost() {
++        guard boostRate != nil else { return }
++        if boostItem === playback.player.currentItem && playback.isPlaying &&
++            (boostItem == nil || playback.player.rate > 0) {
++            playback.setRate(savedRate)
++        }
++        boostRate = nil
++        boostItem = nil
++        wakeChrome()
++    }
++
++    private var interactionClock: some View {
+         feedShell
++            .task(id: wakeID) {
++                try? await Task.sleep(for: .seconds(5))
++                guard !Task.isCancelled else { return }
++                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) { quiet = true }
++            }
++            .onChange(of: appPhase) { _, phase in
++                if phase != .active { clearShortSelection() }
++                wakeChrome()
++            }
++            .onChange(of: panelOwnsFocus) { _, active in
++                if active { clearShortSelection() }
++                wakeChrome()
++            }
++            .onChange(of: commentsOwnFocus, initial: true) { _, active in
++                model.setReadingComments(active)
++            }
++            .onChange(of: playback.isPlaying) { _, playing in
++                if !playing { stopBoost() }
++                wakeChrome()
++            }
++    }
++
++    private var feedInteractionLifecycle: some View {
++        interactionClock
+         .overlay {
+             TVRemoteInputObserver(
                  isActive: presentationMode == .authorPlayback
                      || model.authorPlaybackContext == nil,
 +                captureSelect: { canSelectShort },
@@ -1886,20 +2375,31 @@ index 304fc5c..8ed9397 100644
 +                        && !commentsOwnFocus
                          && !showAuthor
                          && !showMore
-@@ -529,5 +522,5 @@ struct TVFeedScreen: View {
+@@ -529,5 +601,5 @@ struct TVFeedScreen: View {
                      model.progressVisible
                          && focused == .progress
 -                        && !showComments
 +                        && !commentsOwnFocus
                          && !showAuthor
                          && !showMore
-@@ -552,4 +545,5 @@ struct TVFeedScreen: View {
+@@ -549,7 +621,10 @@ struct TVFeedScreen: View {
+         }
+         .onChange(of: focused) { _, target in
++            wakeChrome()
++            if target != .playback { clearShortSelection() }
+             guard let target else {
                  return
              }
 +            if target == .playback || target == .progress { railEnabled = false }
              if isActionRailTarget(target) {
                  lastActionRailTarget = target
-@@ -564,5 +558,6 @@ struct TVFeedScreen: View {
+@@ -559,4 +634,5 @@ struct TVFeedScreen: View {
+         }
+         .onChange(of: navigationVisible) { wasVisible, isVisible in
++            if isVisible { clearShortSelection() }
+             guard wasVisible, !isVisible else { return }
+             model.hidePlayerProgress()
+@@ -564,5 +640,6 @@ struct TVFeedScreen: View {
          }
          .onChange(of: model.progressVisible) { _, visible in
 -            if !visible, !showComments, !showAuthor, !showMore {
@@ -1907,26 +2407,32 @@ index 304fc5c..8ed9397 100644
 +            if !visible, !commentsOwnFocus, !showAuthor, !showMore {
                  progressFocusTask?.cancel()
                  progressFocusTask = nil
-@@ -587,4 +582,5 @@ struct TVFeedScreen: View {
+@@ -587,4 +664,7 @@ struct TVFeedScreen: View {
          }
          .onDisappear {
++            pulseTask?.cancel()
++            likePulse = false
 +            clearShortSelection()
              bufferingIndicatorTask?.cancel()
              playbackFeedbackTask?.cancel()
-@@ -592,4 +588,5 @@ struct TVFeedScreen: View {
+@@ -592,4 +672,5 @@ struct TVFeedScreen: View {
              progressFocusTask?.cancel()
              progressHintTask?.cancel()
 +            clearSeekFeedback()
          }
      }
-@@ -615,4 +612,6 @@ struct TVFeedScreen: View {
+@@ -615,4 +696,10 @@ struct TVFeedScreen: View {
          }
          .onChange(of: model.current?.id) { _, _ in
++            clearShortSelection()
++            wakeChrome()
++            pulseTask?.cancel()
++            likePulse = false
 +            cancelPendingHorizontalTap()
 +            clearSeekFeedback()
              guard
                  !showAuthor,
-@@ -683,8 +682,6 @@ struct TVFeedScreen: View {
+@@ -683,8 +770,6 @@ struct TVFeedScreen: View {
          feedPresentationLifecycle
          .onChange(of: showComments) { _, shown in
 -            if shown {
@@ -1937,13 +2443,20 @@ index 304fc5c..8ed9397 100644
 +                readingComments = false
                  restorePlaybackFocus()
              }
-@@ -772,4 +769,5 @@ struct TVFeedScreen: View {
+@@ -739,4 +824,5 @@ struct TVFeedScreen: View {
+                         HStack {
+                             metadata(item)
++                                .opacity(chromeOpacity)
+                                 .frame(
+                                     maxWidth: min(
+@@ -772,4 +858,6 @@ struct TVFeedScreen: View {
  
                      actionRail(item)
++                        .opacity(chromeOpacity)
 +                        .disabled(!railEnabled)
                          .frame(width: TVDesign.actionRailWidth)
                          .padding(.trailing, TVDesign.videoOverlayInset)
-@@ -899,6 +897,5 @@ struct TVFeedScreen: View {
+@@ -899,6 +987,5 @@ struct TVFeedScreen: View {
                  accessibilityLabel: "评论，\(FeedFormatting.compactCount(item.stats.comment)) 条"
              ) {
 -                showComments = true
@@ -1951,7 +2464,16 @@ index 304fc5c..8ed9397 100644
 +                openComments()
              }
  
-@@ -1113,4 +1110,9 @@ struct TVFeedScreen: View {
+@@ -1009,4 +1096,8 @@ struct TVFeedScreen: View {
+ 
+             VStack(spacing: TVProgressChromeMetrics.statusSpacing) {
++                if model.autoNext || model.timedMinutes != nil {
++                    Text(model.autoplaySummary).font(.system(size: 21, weight: .medium))
++                        .monospacedDigit().accessibilityIdentifier("doutv.progress.timer")
++                }
+                 GeometryReader { proxy in
+                     let trackWidth = max(
+@@ -1113,4 +1204,9 @@ struct TVFeedScreen: View {
                          .accessibilityIdentifier("doutv.progress.current-time")
                      Spacer()
 +                    Text("← 快退  ·  → 快进  ·  ↑ 更多")
@@ -1961,21 +2483,21 @@ index 304fc5c..8ed9397 100644
 +                    Spacer()
                      Text(FeedFormatting.duration(total))
                  }
-@@ -1313,5 +1315,5 @@ struct TVFeedScreen: View {
+@@ -1313,5 +1409,5 @@ struct TVFeedScreen: View {
      private func seekFeedbackView(_ text: String) -> some View {
          VStack(spacing: 10) {
 -            Image(systemName: text.hasPrefix("快退") ? "gobackward.10" : "goforward.10")
 +            Image(systemName: text.contains("快退") ? "backward.fill" : "forward.fill")
                  .font(.system(size: 42, weight: .semibold))
              Text(text)
-@@ -1403,5 +1405,5 @@ struct TVFeedScreen: View {
+@@ -1403,5 +1499,5 @@ struct TVFeedScreen: View {
      @ViewBuilder
      private var playbackFeedbackLayer: some View {
 -        if let playbackFeedback, !sidePanelVisible {
 +        if let playbackFeedback, !panelOwnsFocus {
              VStack(spacing: 12) {
                  Image(systemName: playbackFeedback.symbol)
-@@ -1439,13 +1441,35 @@ struct TVFeedScreen: View {
+@@ -1439,13 +1535,37 @@ struct TVFeedScreen: View {
      }
  
 -    private var sidePanelVisible: Bool {
@@ -1989,9 +2511,11 @@ index 304fc5c..8ed9397 100644
 +        clearProgressHint()
 +        model.hidePlayerProgress()
 +        railEnabled = false
-+        focused = nil
-+        readingComments = true
++        let enterReader = dockVisible || isActionRailTarget(focused ?? .playback)
++        readingComments = enterReader
 +        showComments = true
++        focused = enterReader ? nil : .playback
++        if !enterReader { focusEventually(.playback) }
 +    }
 +
 +    private func parkComments() {
@@ -2009,47 +2533,54 @@ index 304fc5c..8ed9397 100644
      private var playbackAccessibilityHint: String {
          if presentationMode == .authorPlayback {
 -            return "上下只切换该作者的作品，左右移动到右侧操作按钮；按选择键打开进度条，进度条上左右快退快进，菜单键先返回视频，再次按下返回作者详情"
-+            return "上下只切换该作者的作品，右键快进15秒，左键打开评论，单击确认后按上进入操作栏；单击确认键显示进度，双击点赞，长按收藏，进度条上左右快退快进，菜单键先返回视频，再次按下返回作者详情"
++            return "上下只切换该作者的作品，右键快进15秒，左键分屏，再按左读评论，单击确认后按上进入操作栏；单击确认键显示进度，双击点赞，长按临时倍速，松开恢复，操作栏可收藏，进度条上左右快退快进，菜单键先返回视频，再次按下返回作者详情"
          }
 -        return "上下切换视频，右键进入右侧操作按钮；按选择键打开进度条，进度条上左右快退快进、上下切换到右侧操作按钮，点按播放暂停键切换播放，快速双击刷新当前视频流，菜单键打开导航"
-+        return "上下切换视频，右键快进15秒，左键打开评论，单击确认后按上进入操作栏；单击确认键显示进度，双击点赞，长按收藏，进度条上左右快退快进、上下切换到右侧操作按钮，点按播放暂停键切换播放，快速双击刷新当前视频流，菜单键打开导航"
++        return "上下切换视频，右键快进15秒，左键分屏，再按左读评论，单击确认后按上进入操作栏；单击确认键显示进度，双击点赞，长按临时倍速，松开恢复，操作栏可收藏，进度条上左右快退快进、上下切换到右侧操作按钮，点按播放暂停键切换播放，快速双击刷新当前视频流，菜单键打开导航"
      }
  
-@@ -1472,5 +1496,5 @@ struct TVFeedScreen: View {
+@@ -1472,5 +1592,5 @@ struct TVFeedScreen: View {
              guard
                  generation == feedFocusRequestGeneration,
 -                !sidePanelVisible,
 +                !panelOwnsFocus,
                  !showLogin,
                  !navigationVisible,
-@@ -1483,4 +1507,5 @@ struct TVFeedScreen: View {
+@@ -1483,4 +1603,5 @@ struct TVFeedScreen: View {
              }
              if model.isFeedContentVisible {
 +                if model.progressVisible && focused == .progress { return }
                  focused = preferProgressWhenVisible && model.progressVisible
                      ? .progress
-@@ -1522,5 +1547,5 @@ struct TVFeedScreen: View {
+@@ -1522,5 +1643,5 @@ struct TVFeedScreen: View {
          guard error != nil else {
              playbackRecoveryFocused = nil
 -            if !sidePanelVisible {
 +            if !panelOwnsFocus {
                  requestFeedFocus()
              }
-@@ -1537,5 +1562,5 @@ struct TVFeedScreen: View {
+@@ -1537,5 +1658,5 @@ struct TVFeedScreen: View {
          guard
              model.playback.playbackError != nil,
 -            !sidePanelVisible,
 +            !panelOwnsFocus,
              !showLogin,
              !navigationVisible
-@@ -1547,5 +1572,5 @@ struct TVFeedScreen: View {
+@@ -1547,5 +1668,5 @@ struct TVFeedScreen: View {
              guard
                  model.playback.playbackError != nil,
 -                !sidePanelVisible,
 +                !panelOwnsFocus,
                  !showLogin,
                  !navigationVisible
-@@ -1616,6 +1641,42 @@ struct TVFeedScreen: View {
+@@ -1559,4 +1680,6 @@ struct TVFeedScreen: View {
+ 
+     private func handlePlayPauseCommand() {
++        clearShortSelection()
++        wakeChrome()
+         guard
+             model.current != nil,
+@@ -1616,6 +1739,48 @@ struct TVFeedScreen: View {
  
      private func activateCurrentContent() {
 -        guard model.current != nil else { return }
@@ -2065,6 +2596,7 @@ index 304fc5c..8ed9397 100644
 +    }
 +
 +    private func clearShortSelection() {
++        stopBoost()
 +        selectDelay?.cancel()
 +        selectDelay = nil
 +        selectItemID = nil
@@ -2080,7 +2612,12 @@ index 304fc5c..8ed9397 100644
 +            if isLiked { model.showToast("已点赞") }
 +            else {
 +                model.toggleLike()
-+                model.showToast("已点赞")
++                pulseTask?.cancel()
++                withAnimation(.easeOut(duration: 0.12)) { likePulse = true }
++                pulseTask = Task { @MainActor in
++                    try? await Task.sleep(for: .milliseconds(420))
++                    if !Task.isCancelled { withAnimation(.easeIn(duration: 0.14)) { likePulse = false } }
++                }
 +            }
 +            return
 +        }
@@ -2094,35 +2631,35 @@ index 304fc5c..8ed9397 100644
 +        }
      }
  
-@@ -1631,5 +1692,5 @@ struct TVFeedScreen: View {
+@@ -1631,5 +1796,5 @@ struct TVFeedScreen: View {
                  !Task.isCancelled,
                  model.progressVisible,
 -                !sidePanelVisible,
 +                !panelOwnsFocus,
                  !showLogin,
                  !navigationVisible,
-@@ -1667,5 +1728,5 @@ struct TVFeedScreen: View {
+@@ -1667,5 +1832,5 @@ struct TVFeedScreen: View {
          DispatchQueue.main.async {
              guard
 -                !sidePanelVisible,
 +                !panelOwnsFocus,
                  !showLogin,
                  !navigationVisible,
-@@ -1688,5 +1749,5 @@ struct TVFeedScreen: View {
+@@ -1688,5 +1853,5 @@ struct TVFeedScreen: View {
              !progressTouchActive,
              activeHoldDirection == nil,
 -            !sidePanelVisible,
 +            !panelOwnsFocus,
              !showLogin,
              !navigationVisible
-@@ -1714,5 +1775,5 @@ struct TVFeedScreen: View {
+@@ -1714,5 +1879,5 @@ struct TVFeedScreen: View {
          progressHintTask?.cancel()
          withAnimation(.easeOut(duration: 0.12)) {
 -            progressHint = "上下键切换视频"
-+            progressHint = "← 看评论 · → 快进 · 双击确认点赞 · 长按确认收藏"
++            progressHint = "← 分屏，再按左读评论 · → 快进 · 双击点赞 · 长按倍速"
          }
          progressHintTask = Task { @MainActor in
-@@ -1818,8 +1879,10 @@ struct TVFeedScreen: View {
+@@ -1818,8 +1983,10 @@ struct TVFeedScreen: View {
          }
          model.playback.seek(to: targetTime)
 +        dismissAfterSeek()
@@ -2133,9 +2670,10 @@ index 304fc5c..8ed9397 100644
 +        railEnabled = true
          lastActionRailTarget = target
          cancelPendingHorizontalTap()
-@@ -1830,15 +1893,9 @@ struct TVFeedScreen: View {
+@@ -1830,15 +1997,10 @@ struct TVFeedScreen: View {
  
      private func handleMenuExit() {
++        wakeChrome()
 +        clearShortSelection()
          if showMore {
              closeMorePanel()
@@ -2150,7 +2688,7 @@ index 304fc5c..8ed9397 100644
 -        }
          if showAuthor {
              closeAuthorPanel()
-@@ -1859,4 +1916,8 @@ struct TVFeedScreen: View {
+@@ -1859,4 +2021,8 @@ struct TVFeedScreen: View {
              return
          }
 +        if showComments {
@@ -2159,23 +2697,24 @@ index 304fc5c..8ed9397 100644
 +        }
          if presentationMode == .authorPlayback {
              onExitRoot?()
-@@ -1975,5 +2036,5 @@ struct TVFeedScreen: View {
+@@ -1975,5 +2141,5 @@ struct TVFeedScreen: View {
              guard
                  !showAuthor,
 -                !sidePanelVisible,
 +                !panelOwnsFocus,
                  !navigationVisible,
                  !showLogin
-@@ -1991,5 +2052,5 @@ struct TVFeedScreen: View {
+@@ -1991,5 +2157,5 @@ struct TVFeedScreen: View {
              guard
                  !showAuthor,
 -                !sidePanelVisible,
 +                !panelOwnsFocus,
                  !navigationVisible,
                  !showLogin
-@@ -2010,4 +2071,11 @@ struct TVFeedScreen: View {
+@@ -2010,4 +2176,12 @@ struct TVFeedScreen: View {
  
      private func handleDirectionalPressBegan(_ type: UIPress.PressType) {
++        wakeChrome()
 +        if type == .select {
 +            if selectItemID != model.current?.id { clearShortSelection() }
 +            selectDelay?.cancel()
@@ -2185,22 +2724,23 @@ index 304fc5c..8ed9397 100644
 +        }
          guard
              model.progressVisible,
-@@ -2028,4 +2096,14 @@ struct TVFeedScreen: View {
+@@ -2028,4 +2202,15 @@ struct TVFeedScreen: View {
  
      private func handleDirectionalHoldBegan(_ type: UIPress.PressType) {
 +        if type == .select {
 +            guard canSelectShort, selectDown, selectItemID == model.current?.id else { return }
-+            guard model.isLoggedIn else { showLogin = true; return }
-+            if isCollected { model.showToast("已收藏") }
-+            else {
-+                model.toggleCollect()
-+                model.showToast("已收藏")
-+            }
++            guard playback.isPlaying, model.playbackRate > 0, boostRate == nil else { return }
++            boostItem = playback.player.currentItem
++            let actual = playback.player.rate
++            savedRate = actual > 0 ? actual : model.playbackRate
++            let temporary = Float(min(300, max(150, boostPercent))) / 100
++            boostRate = temporary
++            playback.setRate(temporary)
 +            return
 +        }
          guard
              model.progressVisible,
-@@ -2046,7 +2124,21 @@ struct TVFeedScreen: View {
+@@ -2046,7 +2231,21 @@ struct TVFeedScreen: View {
  
      private func handleDirectionalPressEnded(_ type: UIPress.PressType, didHold: Bool) {
 +        if type == .select {
@@ -2223,27 +2763,27 @@ index 304fc5c..8ed9397 100644
 +            seek(by: delta * Double(steps))
          }
      }
-@@ -2090,5 +2182,5 @@ struct TVFeedScreen: View {
+@@ -2090,5 +2289,5 @@ struct TVFeedScreen: View {
          DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
              guard
 -                !showComments,
 +                !commentsOwnFocus,
                  !showAuthor,
                  !showMore,
-@@ -2108,5 +2200,5 @@ struct TVFeedScreen: View {
+@@ -2108,5 +2307,5 @@ struct TVFeedScreen: View {
          DispatchQueue.main.async {
              guard
 -                !showComments,
 +                !commentsOwnFocus,
                  !showAuthor,
                  !showMore,
-@@ -2133,4 +2225,5 @@ struct TVFeedScreen: View {
+@@ -2133,4 +2332,5 @@ struct TVFeedScreen: View {
          focused = .progress
          cancelPendingHorizontalTap()
 +        clearSeekFeedback()
          activeHoldDirection = direction
          holdSpeed = HoldSeekSpeed()
-@@ -2158,12 +2251,5 @@ struct TVFeedScreen: View {
+@@ -2158,12 +2358,5 @@ struct TVFeedScreen: View {
          focused = .progress
          model.playerProgressInteractionDidEnd()
 -        seekFeedbackTask?.cancel()
@@ -2257,13 +2797,14 @@ index 304fc5c..8ed9397 100644
 +        if !progressTouchActive { dismissAfterSeek() }
      }
  
-@@ -2171,4 +2257,5 @@ struct TVFeedScreen: View {
+@@ -2171,4 +2364,6 @@ struct TVFeedScreen: View {
          _ direction: MoveCommandDirection
      ) {
++        wakeChrome()
 +        clearShortSelection()
          guard !model.progressVisible else { return }
          switch direction {
-@@ -2177,21 +2264,11 @@ struct TVFeedScreen: View {
+@@ -2177,21 +2372,11 @@ struct TVFeedScreen: View {
          case .down:
              advanceShort(.next)
 -        case .left, .right:
@@ -2292,13 +2833,13 @@ index 304fc5c..8ed9397 100644
 +            openComments()
          @unknown default:
              focused = .playback
-@@ -2206,4 +2283,5 @@ struct TVFeedScreen: View {
+@@ -2206,4 +2391,5 @@ struct TVFeedScreen: View {
              return
          }
 +        seekFeedbackTask?.cancel()
          lastQueuedHorizontalAt = now
          if pendingHorizontalDirection == direction {
-@@ -2259,10 +2337,10 @@ struct TVFeedScreen: View {
+@@ -2259,10 +2445,10 @@ struct TVFeedScreen: View {
  
      private func advanceShort(_ direction: FeedDirection) {
 -        guard !pagingLocked else { return }
@@ -2311,7 +2852,7 @@ index 304fc5c..8ed9397 100644
 +            if !panelOwnsFocus && !model.progressVisible { focused = .playback }
              pagingLocked = false
          }
-@@ -2279,11 +2357,28 @@ struct TVFeedScreen: View {
+@@ -2279,11 +2465,28 @@ struct TVFeedScreen: View {
              seekFeedback = "\(prefix) \(Int(abs(seconds))) 秒 · \(time)"
          }
 +        dismissAfterSeek()
@@ -2345,7 +2886,7 @@ index 304fc5c..8ed9397 100644
 +            returnToVideo(showHint: false)
          }
      }
-@@ -2303,5 +2398,5 @@ private enum TVProgressChromeMetrics {
+@@ -2303,5 +2506,5 @@ private enum TVProgressChromeMetrics {
      static let thumbSize: CGFloat = 14
      static let statusSpacing: CGFloat = 16
 -    static let bottomPadding: CGFloat = 32
@@ -2550,7 +3091,7 @@ index 56b81e5..b4cd1f9 100644
                      symbol: "play.square.stack",
                      focus: .autoplay
 diff --git a/DouTV/TVRemoteInputObserver.swift b/DouTV/TVRemoteInputObserver.swift
-index c3fcc20..f094e08 100644
+index c3fcc20..eca90ed 100644
 --- a/DouTV/TVRemoteInputObserver.swift
 +++ b/DouTV/TVRemoteInputObserver.swift
 @@ -4,4 +4,5 @@ import UIKit
@@ -2612,14 +3153,23 @@ index c3fcc20..f094e08 100644
 +        DispatchQueue.main.asyncAfter(deadline: .now() + (type == .select ? 0.65 : holdThreshold), execute: work)
      }
  
-@@ -266,5 +274,5 @@ private final class DirectionalPressGestureRecognizer: UIGestureRecognizer {
+@@ -253,6 +261,8 @@ private final class DirectionalPressGestureRecognizer: UIGestureRecognizer {
+         holdWorkItem?.cancel()
+         holdWorkItem = nil
++        let pending = activeType
+         activeType = nil
+         didBeginHold = false
++        if let pending { onDirectionEnded?(pending, true) }
+     }
+ 
+@@ -266,5 +276,5 @@ private final class DirectionalPressGestureRecognizer: UIGestureRecognizer {
          didBeginHold = false
          state = cancelled ? .cancelled : .ended
 -        onDirectionEnded?(endedType, held)
 +        onDirectionEnded?(endedType, held || cancelled)
      }
  
-@@ -272,5 +280,5 @@ private final class DirectionalPressGestureRecognizer: UIGestureRecognizer {
+@@ -272,5 +282,5 @@ private final class DirectionalPressGestureRecognizer: UIGestureRecognizer {
          let candidate = presses.first?.type
          switch candidate {
 -        case .upArrow, .downArrow, .leftArrow, .rightArrow:
@@ -2773,22 +3323,32 @@ index 1f68dbd..b5b01a6 100644
              resetFocus(in: rootFocusScope)
          }
 diff --git a/DouTV/TVSettingsScreen.swift b/DouTV/TVSettingsScreen.swift
-index 2659185..b93a47b 100644
+index 2659185..c152857 100644
 --- a/DouTV/TVSettingsScreen.swift
 +++ b/DouTV/TVSettingsScreen.swift
-@@ -6,9 +6,19 @@ struct TVSettingsScreen: View {
+@@ -1,4 +1,5 @@
+ import DouTVCore
+ import SwiftUI
++import UIKit
+ 
+ struct TVSettingsScreen: View {
+@@ -6,9 +7,23 @@ struct TVSettingsScreen: View {
      let onShowNavigation: () -> Void
      @FocusState private var focused: SettingsFocus?
 +    @AppStorage("tv.comments.size") private var commentSize = 25
 +    @AppStorage("tv.danmaku.size") private var selectedSize = 17
 +    @AppStorage("tv.danmaku.speed") private var danmakuSpeed = 100
 +    @AppStorage("tv.danmaku.rows") private var selectedRows = 0
++    @AppStorage("tv.danmaku.top") private var topCount = 0
++    @AppStorage("tv.hold.rate") private var boostPercent = 200
++    @AppStorage("tv.clean.mode") private var cleanMode = 1
 +    @State private var showRemoteGuide = false
      @State private var showKeywordEditor = false
      @State private var confirmClearCache = false
  
      private enum SettingsFocus: Hashable {
-+        case remoteHelp, autoplay, stopAutoplay
++        case remoteHelp, autoplay, stopAutoplay, resetDisplay
++        case preset(Int), boost(Int), clean(Int), top(Int)
          case quality(FeedVideoQuality)
 +        case commentFont(Int)
 +        case font(Int)
@@ -2796,16 +3356,18 @@ index 2659185..b93a47b 100644
 +        case rows(Int)
          case danmakuEnabled
          case danmaku(FeedDanmakuDensity)
-@@ -30,5 +40,8 @@ struct TVSettingsScreen: View {
+@@ -30,5 +45,10 @@ struct TVSettingsScreen: View {
                      header
                      qualitySection
 +                    autoplaySection
 +                    commentFontSection
++                    controlSection
                      playbackPreferencesSection
 +                    danmakuSection
++                    selectionSection
                      HStack(alignment: .top, spacing: TVDesign.moduleSpacing) {
                          recommendationSection
-@@ -49,5 +62,8 @@ struct TVSettingsScreen: View {
+@@ -49,5 +69,8 @@ struct TVSettingsScreen: View {
              .frame(maxWidth: .infinity, maxHeight: .infinity)
          }
 -        .defaultFocus($focused, .quality(.auto))
@@ -2815,7 +3377,23 @@ index 2659185..b93a47b 100644
 +        }
          .onExitCommand {
              onShowNavigation()
-@@ -79,4 +95,140 @@ struct TVSettingsScreen: View {
+@@ -65,4 +88,15 @@ struct TVSettingsScreen: View {
+         }
+         .task {
++            #if DEBUG
++            if ProcessInfo.processInfo.environment["DOUTV_VALIDATE_SHELF"] == "1" {
++                for (name, width) in [("DouShelf55", 1920), ("DouShelf55Wide", 2320)] {
++                    guard let image = UIImage(named: name), let pixels = image.cgImage else {
++                        preconditionFailure("Missing Top Shelf image \(name)")
++                    }
++                    precondition(pixels.width * 720 == pixels.height * width)
++                    precondition(pixels.width >= width)
++                }
++            }
++            #endif
+             model.refreshCacheUsage()
+         }
+@@ -79,4 +113,156 @@ struct TVSettingsScreen: View {
              }
              Spacer()
 +            Button {
@@ -2861,8 +3439,9 @@ index 2659185..b93a47b 100644
 +        TVSettingsSection(title: "自动播放下一个视频", subtitle: "左右点按或滑动选时长，按确认生效。仅计算短视频播放时间，定时结束后播完当前条再暂停。") {
 +            VStack(spacing: 18) {
 +                durationTrack
-+                Button { model.setAutoplay(minutes: 0) } label: {
-+                    Text("关闭连播，改为单条循环").frame(maxWidth: .infinity, minHeight: 64)
++                HStack(spacing: 16) {
++                    Button { model.setAutoplay(minutes: 0) } label: {
++                    Text("关闭连播").frame(maxWidth: .infinity, minHeight: 64)
 +                }
 +                    .font(.system(size: 27, weight: .semibold))
 +                    .buttonStyle(TVSettingsChoiceStyle(isSelected: !model.autoNext))
@@ -2871,10 +3450,25 @@ index 2659185..b93a47b 100644
 +                        switch direction {
 +                        case .up: focused = .autoplay
 +                        case .down: focused = .commentFont(commentSize)
++                        case .right: focused = .preset(30)
 +                        default: break
 +                        }
 +                    }
 +                    .accessibilityIdentifier("doutv.autoplay.stop")
++                    ForEach([30, 60, 0], id: \.self) { value in
++                        Button {
++                            minuteSlot = Self.limits.firstIndex(of: value) ?? 29
++                            model.setAutoplay(minutes: value == 0 ? nil : value)
++                        } label: {
++                            Text(value == 30 ? "30 分钟" : (value == 60 ? "1 小时" : "一直播放"))
++                                .font(.system(size: 26, weight: .semibold))
++                                .frame(maxWidth: .infinity, minHeight: 64)
++                        }
++                        .buttonStyle(TVSettingsChoiceStyle(isSelected: model.autoNext && (model.timedMinutes ?? 0) == value))
++                        .focused($focused, equals: .preset(value))
++                        .accessibilityIdentifier("doutv.autoplay.preset.\(value)")
++                    }
++                }
 +            }
 +        }
 +        .onAppear {
@@ -2956,7 +3550,7 @@ index 2659185..b93a47b 100644
 +            ).frame(width: 0, height: 0).allowsHitTesting(false)
          }
      }
-@@ -239,4 +391,83 @@ struct TVSettingsScreen: View {
+@@ -239,4 +425,157 @@ struct TVSettingsScreen: View {
      }
  
 +    private var commentFontSection: some View {
@@ -2989,10 +3583,84 @@ index 2659185..b93a47b 100644
 +        }
 +    }
 +
++    private var controlSection: some View {
++        TVSettingsSection(title: "播放操作", subtitle: "按住确认键临时加速，松开恢复原速。暂停时不会自动播放。") {
++            VStack(alignment: .leading, spacing: 16) {
++                Text("长按确认键的倍速").font(.system(size: 24))
++                HStack(spacing: 16) {
++                    ForEach([150, 200, 250, 300], id: \.self) { value in
++                        Button { boostPercent = value } label: {
++                            Text(String(format: "%g×", Double(value) / 100))
++                                .font(.system(size: 26, weight: .semibold))
++                                .frame(maxWidth: .infinity, minHeight: 68)
++                        }
++                        .buttonStyle(TVSettingsChoiceStyle(isSelected: boostPercent == value))
++                        .focused($focused, equals: .boost(value))
++                        .accessibilityIdentifier("doutv.settings.boost.\(value)")
++                    }
++                }
++                Text("视频标题和操作栏 · 按键立即恢复").font(.system(size: 24))
++                HStack(spacing: 16) {
++                    ForEach(0...2, id: \.self) { value in
++                        Button { cleanMode = value } label: {
++                            Text(["始终显示", "5 秒后淡化", "5 秒后隐藏"][value])
++                                .font(.system(size: 26, weight: .semibold))
++                                .frame(maxWidth: .infinity, minHeight: 68)
++                        }
++                        .buttonStyle(TVSettingsChoiceStyle(isSelected: cleanMode == value))
++                        .focused($focused, equals: .clean(value))
++                        .accessibilityIdentifier("doutv.settings.idle.\(value)")
++                    }
++                }
++            }
++        }
++    }
++
++    private func resetDisplay() {
++        commentSize = 25
++        selectedRows = 0
++        selectedSize = 17
++        danmakuSpeed = 100
++        topCount = 0
++        cleanMode = 1
++        model.setDanmakuDensity(.standard)
++    }
++
++    private var selectionSection: some View {
++        TVSettingsSection(title: "高赞弹幕", subtitle: "每 30 秒选取高赞弹幕，按原时间播放。没有点赞数据的片段仍按普通模式显示。") {
++            HStack(spacing: 16) {
++                ForEach([0, 3, 5, 10], id: \.self) { count in
++                    Button { topCount = count } label: {
++                        Text(count == 0 ? "普通" : "前 \(count) 条")
++                            .font(.system(size: 26, weight: .semibold))
++                            .frame(maxWidth: .infinity, minHeight: 68)
++                    }
++                    .buttonStyle(TVSettingsChoiceStyle(isSelected: topCount == count))
++                    .focused($focused, equals: .top(count))
++                    .accessibilityIdentifier("doutv.settings.top.\(count)")
++                }
++            }
++            settingsAction(title: "恢复显示默认值", detail: "重置评论字号、弹幕样式和画面淡化，保留账号与连播",
++                           symbol: "textformat.size", focus: .resetDisplay, identifier: "doutv.settings.reset-display") {
++                resetDisplay()
++                model.showToast("已恢复显示默认值")
++            }
++        }
++    }
++
 +    private var danmakuSection: some View {
 +        TVSettingsSection(title: "弹幕字号、行数与速度", subtitle: "自动行数跟随弹幕密度，手动设置为最多显示的行数") {
 +            VStack(alignment: .leading, spacing: 18) {
-+                Text("文字大小 · \(selectedSize) pt").font(.system(size: 24))
++                HStack(spacing: 18) {
++                    Text("实际字号 · \(selectedSize) pt").font(.system(size: 24))
++                    CaptionPreview(pointSize: selectedSize, speed: danmakuSpeed, rows: selectedRows)
++                        .frame(maxWidth: .infinity, minHeight: 100, maxHeight: 100)
++                        .background(LinearGradient(colors: [.indigo, .teal, .gray], startPoint: .leading, endPoint: .trailing))
++                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
++                        .accessibilityElement(children: .ignore)
++                        .accessibilityLabel("弹幕预览 \(selectedSize) 点，速度 \(danmakuSpeed)%")
++                        .accessibilityIdentifier("doutv.settings.caption-preview")
++                }
 +                HStack(spacing: 16) {
 +                    ForEach([17, 22, 27, 32], id: \.self) { size in
 +                        Button { selectedSize = size } label: {
@@ -3040,14 +3708,14 @@ index 2659185..b93a47b 100644
 +
      private var dataSection: some View {
          TVSettingsSection(
-@@ -262,4 +493,6 @@ struct TVSettingsScreen: View {
+@@ -262,4 +601,6 @@ struct TVSettingsScreen: View {
                      identifier: "doutv.settings.reset-playback"
                  ) {
-+                    selectedRows = 0
-+                    selectedSize = 17
++                    resetDisplay()
++                    boostPercent = 200
                      model.resetPlaybackSettings()
                  }
-@@ -452,2 +685,242 @@ private struct TVBlockedKeywordsScreen: View {
+@@ -452,2 +793,242 @@ private struct TVBlockedKeywordsScreen: View {
      }
  }
 +
@@ -3083,12 +3751,12 @@ index 2659185..b93a47b 100644
 +        ]),
 +        ("互动", [
 +            .init("点赞", "播放时快速按两次圆盘中央。已点赞的作品不会取消点赞。", .double),
-+            .init("收藏", "按住圆盘中央约 0.65 秒。点赞和收藏都需要登录。", .hold),
++            .init("临时倍速", "播放中按住中央确认键约 0.65 秒，松开恢复。可在设置的播放操作里调整倍速。", .hold),
 +            .init("看作者或取消点赞、收藏", "单击确认，再按上进入操作栏。上下选头像、爱心或收藏，按确认。", .center, .up, .vertical, .center),
 +            .init("更多播放操作", "单击确认，按上选中「更多」，再按确认。可以调整播放或反馈不感兴趣。", .center, .up, .center)
 +        ]),
 +        ("评论", [
-+            .init("打开评论", "进度条收起后按左。视频缩到左侧，按上、下翻右侧评论。", .left, .vertical),
++            .init("打开评论", "按左打开分屏，上下换视频。再按左读评论，此时上下翻评论。", .left, .vertical, .left, .vertical),
 +            .init("边看评论边换视频", "在主评论上按左回视频，按上下换片。右侧同步换评论，再按左继续读。", .left, .vertical, .left),
 +            .init("查看楼中楼", "选有回复的评论，按确认展开，上下翻回复。返回收起并回到原评论。", .center, .vertical, .back),
 +            .init("回复或关闭", "在评论上按右进入回复等操作。主评论列表按返回关闭，视频恢复原大小。", .right)
@@ -3107,7 +3775,7 @@ index 2659185..b93a47b 100644
 +        ]),
 +        ("设置", [
 +            .init("自动连播", "设置 → 自动播放下一个视频。左右滑动或点按，确认选定时长。到时播完本条再停。", .vertical, .center),
-+            .init("评论与弹幕", "设置 → 评论字号可预览五档大小。弹幕在下方单独调密度、字号、行数和速度。", .down, .horizontal, .center),
++            .init("评论与弹幕", "设置 → 评论字号可预览五档大小。弹幕有滚动预览，可调密度、字号、行数、速度和高赞筛选。", .down, .horizontal, .center),
 +            .init("播放偏好与数据", "设置可调清晰度、环境光和启动声音。往下可屏蔽关键词、管理广告和清理缓存。", .down, .center),
 +            .init("帮助与关于", "「遥控器帮助」在设置顶部。返回侧栏选「关于」查看应用信息。", .back, .vertical, .center)
 +        ])

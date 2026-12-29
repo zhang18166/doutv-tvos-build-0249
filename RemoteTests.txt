@@ -23,6 +23,13 @@
         let title = app.staticTexts["doutv.title"]
         let oldTitle = title.label
         press(.left)
+        let hint = app.descendants(matching: .any)["doutv.comments.hint"]
+        XCTAssertTrue(hint.waitForExistence(timeout: 6))
+        XCTAssertTrue(waitUntilFocused(video, timeout: 4))
+        XCTAssertTrue(hint.label.contains("换片"))
+        pause(0.5)
+        attach("DockPlayback")
+        press(.left)
         let comments = app.buttons.matching(identifier: "doutv.comment")
         XCTAssertTrue(waitUntilFocused(comments.firstMatch, timeout: 5))
         attach("Dock")
@@ -37,11 +44,20 @@
         press(.left)
         XCTAssertTrue(waitUntilFocused(video, timeout: 4))
         XCTAssertLessThan(video.frame.width, width * 0.9)
+        press(.left)
+        XCTAssertTrue(waitUntilFocused(comments.element(boundBy: 1), timeout: 4))
+        press(.left)
+        XCTAssertTrue(waitUntilFocused(video, timeout: 4))
         press(.down)
         pause(0.8)
         XCTAssertNotEqual(title.label, oldTitle)
         XCTAssertTrue(app.descendants(matching: .any)["doutv.comments.hint"].exists)
         attach("DockSwitch")
+        press(.up)
+        pause(0.8)
+        XCTAssertEqual(title.label, oldTitle)
+        XCTAssertTrue(hint.exists)
+        XCTAssertTrue(waitUntilFocused(video, timeout: 4))
         press(.menu)
         pause(0.6)
         XCTAssertGreaterThan(video.frame.width, width * 0.95)
@@ -51,6 +67,7 @@
     func testLocalGuide() {
         app.terminate()
         app.launchEnvironment["DOUTV_UI_START_SECTION"] = "settings"
+        app.launchEnvironment["DOUTV_VALIDATE_SHELF"] = "1"
         app.launch()
         let help = app.buttons["doutv.settings.remote-help"]
         XCTAssertTrue(waitUntilFocused(help, timeout: 8))
@@ -141,7 +158,7 @@
 
 
     @MainActor
-    func testLocalCollect() {
+    func testLocalSpeed() {
         app.terminate()
         app.launchEnvironment["DOUTV_UI_AUTHENTICATED"] = "1"
         app.launch()
@@ -149,7 +166,10 @@
         XCUIRemote.shared.press(.select, forDuration: 1.0)
         pause(0.7)
         attach("LongPress")
-        XCTAssertTrue(app.buttons["doutv.action.collect"].label.contains("取消收藏"))
+        XCTAssertTrue(app.buttons["doutv.action.collect"].exists)
+        XCTAssertFalse(app.buttons["doutv.action.collect"].label.contains("取消收藏"))
+        XCTAssertFalse(app.descendants(matching: .any)["doutv.speed.held"].exists)
+        XCTAssertTrue(waitUntilFocused(app.buttons["doutv.playback"], timeout: 3))
         XCTAssertFalse(app.descendants(matching: .any)["doutv.progress"].exists)
     }
 
