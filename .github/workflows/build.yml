@@ -1,6 +1,7 @@
 name: Build tvOS
 on:
   push:
+    paths: ['tv.patch','Corgi.png','Icon.swift','verify.py']
     branches: [main]
   workflow_dispatch:
 permissions: {contents: read}
