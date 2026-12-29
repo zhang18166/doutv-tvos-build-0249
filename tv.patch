@@ -1,33 +1,33 @@
 diff --git a/DouTV.xcodeproj/project.pbxproj b/DouTV.xcodeproj/project.pbxproj
-index c8c419e..ded2a46 100644
+index c8c419e..5612942 100644
 --- a/DouTV.xcodeproj/project.pbxproj
 +++ b/DouTV.xcodeproj/project.pbxproj
 @@ -544,5 +544,5 @@
  				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 51;
-+				CURRENT_PROJECT_VERSION = 55;
++				CURRENT_PROJECT_VERSION = 56;
  				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
  				DEVELOPMENT_TEAM = "";
 @@ -557,5 +557,5 @@
  				GCC_WARN_UNUSED_FUNCTION = YES;
  				GCC_WARN_UNUSED_VARIABLE = YES;
 -				MARKETING_VERSION = 0.2.49;
-+				MARKETING_VERSION = 0.2.53;
++				MARKETING_VERSION = 0.2.54;
  				MTL_ENABLE_DEBUG_INFO = NO;
  				MTL_FAST_MATH = YES;
 @@ -689,5 +689,5 @@
  				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 51;
-+				CURRENT_PROJECT_VERSION = 55;
++				CURRENT_PROJECT_VERSION = 56;
  				DEBUG_INFORMATION_FORMAT = dwarf;
  				DEVELOPMENT_TEAM = "";
 @@ -708,5 +708,5 @@
  				GCC_WARN_UNUSED_FUNCTION = YES;
  				GCC_WARN_UNUSED_VARIABLE = YES;
 -				MARKETING_VERSION = 0.2.49;
-+				MARKETING_VERSION = 0.2.53;
++				MARKETING_VERSION = 0.2.54;
  				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
  				MTL_FAST_MATH = YES;
 diff --git a/DouTV/DouTVApp.swift b/DouTV/DouTVApp.swift
@@ -674,17 +674,173 @@ index 5b742ec..0e1c6a2 100644
          try Task.checkCancellation()
          do {
 diff --git a/DouTV/FeedViewModel.swift b/DouTV/FeedViewModel.swift
-index 1b57880..26563b6 100644
+index 1b57880..b97a38a 100644
 --- a/DouTV/FeedViewModel.swift
 +++ b/DouTV/FeedViewModel.swift
-@@ -3550,5 +3550,5 @@ final class FeedViewModel: ObservableObject {
+@@ -109,4 +109,9 @@ final class FeedViewModel: ObservableObject {
+     @Published private(set) var startsMuted = false
+     @Published private(set) var autoNext = false
++    @Published private(set) var timedMinutes: Int?
++    @Published private(set) var timedSecondsLeft = 0
++    private var timedBudget: TimeInterval = 0
++    private var timedTick: TimeInterval?
++    private var stopAfterID: String?
+     @Published private(set) var watchLaterMutatingItemID: String?
+     @Published private(set) var videoQuality: FeedVideoQuality = .auto
+@@ -319,6 +324,16 @@ final class FeedViewModel: ObservableObject {
+             }
+             .store(in: &cancellables)
++        playback.onPlaybackTick = { [weak self] playing in
++            self?.accountPlaybackTime(playing)
++        }
+         playback.onEnded = { [weak self] in
+-            guard let self else { return }
++            guard let self, self.selectedChannel != .live || self.authorPlaybackContext != nil else { return }
++            if let id = self.stopAfterID, self.current?.id == id {
++                self.stopAfterID = nil
++                self.playback.pause()
++                self.playerState.playingDidChange(false)
++                self.showToast("本次连播已结束，按播放键重新观看")
++                return
++            }
+             switch ShortCompletionPolicy.action(autoAdvanceEnabled: self.autoNext) {
+             case .replayCurrent:
+@@ -1168,8 +1183,43 @@ final class FeedViewModel: ObservableObject {
+     }
+ 
++    var autoplaySummary: String {
++        if stopAfterID != nil { return "本条播完后暂停" }
++        if timedMinutes != nil {
++            let t = timedSecondsLeft
++            return String(format: "本次剩余 %d:%02d:%02d", t / 3600, t / 60 % 60, t % 60)
++        }
++        return autoNext ? "一直播放" : "连播已关 · 单条循环"
++    }
++
++    // Zero disables auto-advance, nil explicitly selects unlimited playback.
++    func setAutoplay(minutes: Int?) {
++        timedTick = nil
++        stopAfterID = nil
++        timedMinutes = minutes.flatMap { $0 > 0 ? min(540, $0) : nil }
++        timedSecondsLeft = (timedMinutes ?? 0) * 60
++        timedBudget = TimeInterval(timedSecondsLeft)
++        autoNext = minutes != 0
++        // A finite session must never turn into unlimited playback after relaunch.
++        UserDefaults.standard.set(minutes == nil, forKey: "doutv.auto_next")
++        showToast(autoplaySummary)
++    }
++
++    private func accountPlaybackTime(_ playing: Bool) {
++        guard timedMinutes != nil else { return }
++        let now = ProcessInfo.processInfo.systemUptime
++        if let last = timedTick { timedBudget = max(0, timedBudget - max(0, now - last)) }
++        timedTick = playing && (feedPresentationActive || authorPlaybackContext != nil) ? now : nil
++        let left = Int(ceil(timedBudget))
++        if left != timedSecondsLeft { timedSecondsLeft = left }
++        guard timedBudget <= 0 else { return }
++        timedTick = nil
++        timedMinutes = nil
++        autoNext = false
++        stopAfterID = current?.id
++        showToast("连播时间已到，本条播完后暂停")
++    }
++
+     func toggleAutoNext() {
+-        autoNext.toggle()
+-        UserDefaults.standard.set(autoNext, forKey: "doutv.auto_next")
+-        showToast(autoNext ? "自动连播已开启" : "自动连播已关闭")
++        setAutoplay(minutes: autoNext ? 0 : nil)
+     }
+ 
+@@ -1178,5 +1228,5 @@ final class FeedViewModel: ObservableObject {
+         isMuted = false
+         startsMuted = false
+-        autoNext = true
++        setAutoplay(minutes: 0)
+         videoQuality = .auto
+         ambientEnabled = true
+@@ -1484,23 +1534,31 @@ final class FeedViewModel: ObservableObject {
+     }
+ 
++    private func switchCommentSource(to cacheKey: String) {
++        guard commentsItemID != cacheKey else { return }
++        commentRequestGeneration &+= 1
++        commentsLoading = false
++        commentsItemID = cacheKey
++        comments = []
++        commentCursor = 0
++        commentHasMore = false
++        commentLoadError = nil
++        translatedComments.removeAll()
++        translationErrors.removeAll()
++        commentActionErrors.removeAll()
++        commentLikeOverrides.removeAll()
++    }
++
+     func loadComments(reset: Bool = true) async {
++        guard !Task.isCancelled else { return }
+         guard let item = current else { return }
+         let itemID = item.id
+         let requestedScope = cacheScope
+         let cacheKey = commentMemoryKey(itemID)
+-        if commentsLoading, commentsItemID == cacheKey {
++        if commentsLoading, commentsItemID == cacheKey, !reset {
+             return
+         }
+         if commentsItemID != cacheKey {
+             guard reset else { return }
+-            commentsItemID = cacheKey
+-            comments = []
+-            commentCursor = 0
+-            commentHasMore = false
+-            commentLoadError = nil
+-            translatedComments.removeAll()
+-            translationErrors.removeAll()
+-            commentActionErrors.removeAll()
+-            commentLikeOverrides.removeAll()
++            switchCommentSource(to: cacheKey)
+         }
+         let cached = commentMemory[cacheKey]
+@@ -1566,4 +1624,5 @@ final class FeedViewModel: ObservableObject {
+         } catch {
+             guard
++                !Task.isCancelled,
+                 generation == commentRequestGeneration,
+                 current?.id == itemID,
+@@ -3243,4 +3302,5 @@ final class FeedViewModel: ObservableObject {
+ 
+     func pauseForInactivity() {
++        accountPlaybackTime(false)
+         recommendationSeenHistory.flush()
+         cancelUpcomingMediaPrefetch()
+@@ -3253,4 +3313,5 @@ final class FeedViewModel: ObservableObject {
+ 
+     func beginCover() {
++        accountPlaybackTime(false)
+         cancelUpcomingMediaPrefetch()
+         shouldResumeAfterInactivity = playback.isPlaying
+@@ -3284,4 +3345,5 @@ final class FeedViewModel: ObservableObject {
+ 
+     func setFeedPresentationActive(_ active: Bool) {
++        if !active { accountPlaybackTime(false) }
+         feedPresentationActive = active
+         if active {
+@@ -3531,4 +3593,7 @@ final class FeedViewModel: ObservableObject {
+             recommendationSeenHistory.mark(item.id)
+         }
++        accountPlaybackTime(false)
++        if stopAfterID != item.id { stopAfterID = nil }
++        switchCommentSource(to: commentMemoryKey(item.id))
+         if loadedDanmakuItemID != item.id {
+             danmakuLoadGeneration &+= 1
+@@ -3550,5 +3615,5 @@ final class FeedViewModel: ObservableObject {
          )
          let sourceURL = playbackURLs.first
 -        let upcomingSources = upcomingPlaybackSources()
 +        let upcomingSources = feedPresentationActive || authorPlaybackContext != nil ? upcomingPlaybackSources() : []
          prefetchUpcomingMedia()
          playback.load(
-@@ -3589,11 +3589,11 @@ final class FeedViewModel: ObservableObject {
+@@ -3589,11 +3654,11 @@ final class FeedViewModel: ObservableObject {
  
      private func upcomingPlaybackSources(
 -        limit: Int = 3
@@ -699,7 +855,7 @@ index 1b57880..26563b6 100644
 +                ).first else {
                      return nil
                  }
-@@ -3612,5 +3612,6 @@ final class FeedViewModel: ObservableObject {
+@@ -3612,5 +3677,6 @@ final class FeedViewModel: ObservableObject {
      private func prefetchUpcomingMedia() {
          cancelUpcomingMediaPrefetch()
 -        let items = upcomingItems(limit: 3)
@@ -708,10 +864,20 @@ index 1b57880..26563b6 100644
          guard !items.isEmpty else { return }
          mediaPrefetchTask = Task { [weak self] in
 diff --git a/DouTV/PlaybackController.swift b/DouTV/PlaybackController.swift
-index 453d163..91b6a14 100644
+index 453d163..a7755ff 100644
 --- a/DouTV/PlaybackController.swift
 +++ b/DouTV/PlaybackController.swift
-@@ -197,6 +197,6 @@ final class PlaybackController: ObservableObject {
+@@ -32,4 +32,9 @@ final class PlaybackController: ObservableObject {
+ 
+     var onEnded: (() -> Void)?
++    var onPlaybackTick: ((Bool) -> Void)?
++
++    private func reportPlayingTime() {
++        onPlaybackTick?(loadedLiveRoom == nil && player.timeControlStatus == .playing && player.rate > 0)
++    }
+ 
+     private var activeTimeObserver: Any?
+@@ -197,6 +202,6 @@ final class PlaybackController: ObservableObject {
          prefetch(prefetchedSources, excluding: source)
          trimPreparedPlayers(
 -            preferring: [outgoingVideo?.source].compactMap { $0 }
@@ -720,7 +886,7 @@ index 453d163..91b6a14 100644
 +            maximumCount: min(2, prefetchedSources.count + (outgoingVideo == nil ? 0 : 1))
          )
          if restartPreparedItem {
-@@ -208,5 +208,15 @@ final class PlaybackController: ObservableObject {
+@@ -208,5 +213,15 @@ final class PlaybackController: ObservableObject {
          }
          if autoplay {
 -            player.play()
@@ -737,7 +903,7 @@ index 453d163..91b6a14 100644
 +            }
              isPlaying = true
          }
-@@ -267,10 +277,21 @@ final class PlaybackController: ObservableObject {
+@@ -267,10 +282,21 @@ final class PlaybackController: ObservableObject {
          preferredPreparedSources = candidates
          for (index, source) in candidates.prefix(maximumPreparedPlayers).enumerated() {
 -            if preparedPlayers[source.itemID]?.source == source {
@@ -761,50 +927,455 @@ index 453d163..91b6a14 100644
 +                index == 0 ? 8 : 2
              let prerollWhenReady = index == 0
              let nextPlayer = makeVideoPlayer(
-@@ -304,4 +325,5 @@ final class PlaybackController: ObservableObject {
+@@ -304,4 +330,5 @@ final class PlaybackController: ObservableObject {
          }
          current.player.pause()
 +        current.player.currentItem?.preferredForwardBufferDuration = 2
          current.player.isMuted = true
          discardPreparedPlayer(forItemID: current.source.itemID)
-@@ -311,5 +333,5 @@ final class PlaybackController: ObservableObject {
+@@ -311,5 +338,5 @@ final class PlaybackController: ObservableObject {
              preparedAt: Date(),
              retryCount: 0,
 -            preferredForwardBufferDuration: 15,
 +            preferredForwardBufferDuration: 2,
              prerollWhenReady: false,
              observation: observePreparedReadiness(
-@@ -340,4 +362,5 @@ final class PlaybackController: ObservableObject {
+@@ -340,4 +367,5 @@ final class PlaybackController: ObservableObject {
              return nil
          }
 +        prepared.player.cancelPendingPrerolls()
          prepared.player.pause()
          return prepared.player
-@@ -451,4 +474,5 @@ final class PlaybackController: ObservableObject {
+@@ -451,4 +479,5 @@ final class PlaybackController: ObservableObject {
              }
              prepared.observation?.invalidate()
 +            prepared.player.cancelPendingPrerolls()
              prepared.player.pause()
              prepared.player.replaceCurrentItem(with: nil)
-@@ -461,4 +485,5 @@ final class PlaybackController: ObservableObject {
+@@ -461,4 +490,5 @@ final class PlaybackController: ObservableObject {
          }
          prepared.observation?.invalidate()
 +        prepared.player.cancelPendingPrerolls()
          prepared.player.pause()
          prepared.player.replaceCurrentItem(with: nil)
-@@ -468,4 +493,5 @@ final class PlaybackController: ObservableObject {
+@@ -468,4 +498,5 @@ final class PlaybackController: ObservableObject {
          for prepared in preparedPlayers.values {
              prepared.observation?.invalidate()
 +            prepared.player.cancelPendingPrerolls()
              prepared.player.pause()
              prepared.player.replaceCurrentItem(with: nil)
-@@ -476,5 +502,5 @@ final class PlaybackController: ObservableObject {
+@@ -476,5 +507,5 @@ final class PlaybackController: ObservableObject {
  
      private var maximumPreparedPlayers: Int {
 -        3
 +        2
      }
  
+@@ -519,4 +550,5 @@ final class PlaybackController: ObservableObject {
+             Task { @MainActor [weak self] in
+                 self?.updateBufferingState()
++                self?.reportPlayingTime()
+             }
+         }
+@@ -545,4 +577,5 @@ final class PlaybackController: ObservableObject {
+                     self.duration = itemDuration
+                 }
++                self.reportPlayingTime()
+                 self.updateLiveEdge(currentTime: self.currentTime)
+                 self.isPlaying = player.rate > 0
+@@ -552,4 +585,5 @@ final class PlaybackController: ObservableObject {
+ 
+     private func detachActivePlayerObservers() {
++        onPlaybackTick?(false)
+         if let activeTimeObserver {
+             player.removeTimeObserver(activeTimeObserver)
+@@ -587,4 +621,5 @@ final class PlaybackController: ObservableObject {
+                 }
+                 self.isPlaying = false
++                self.onPlaybackTick?(false)
+                 self.onEnded?()
+             }
+diff --git a/DouTV/TVCommentsPanel.swift b/DouTV/TVCommentsPanel.swift
+index 6ad9285..3375241 100644
+--- a/DouTV/TVCommentsPanel.swift
++++ b/DouTV/TVCommentsPanel.swift
+@@ -4,4 +4,6 @@ import SwiftUI
+ struct TVCommentsPanel: View {
+     @ObservedObject var model: FeedViewModel
++    @Binding var reading: Bool
++    let onVideo: () -> Void
+     let onClose: () -> Void
+     @Environment(\.resetFocus) private var resetFocus
+@@ -22,9 +24,10 @@ struct TVCommentsPanel: View {
+ 
+     private enum CommentFocus: Hashable {
++        case video, close
+         case tab(PanelTab)
+         case compose
+         case danmakuCompose
+         case reaction(String)
+-        case replies(String)
++        case write(String)
+         case comment(String)
+         case like(String)
+@@ -45,5 +48,83 @@ struct TVCommentsPanel: View {
+     }
+ 
++    @State private var targetRow: CommentFocus?
++    @State private var moveSerial = 0
++    @State private var threadSerial = 0
++    @State private var waitingForFirst = true
++    @State private var lastReadID: String?
++
+     var body: some View {
++        ScrollViewReader { proxy in
++            panelContent
++                .task(id: moveSerial) {
++                    guard reading, let target = targetRow else { return }
++                    await Task.yield()
++                    guard !Task.isCancelled else { return }
++                    proxy.scrollTo(target, anchor: .center)
++                    try? await Task.sleep(for: .milliseconds(85))
++                    guard !Task.isCancelled, reading, targetRow == target,
++                          !showComposer, !showLogin else { return }
++                    focused = target
++                    targetRow = nil
++                }
++        }
++    }
++
++    private func readRow(_ row: CommentFocus) {
++        guard reading else { return }
++        if case let .comment(id) = row { lastReadID = id }
++        targetRow = row
++        moveSerial &+= 1
++    }
++
++    private func focusFirstComment() {
++        guard reading, waitingForFirst, selectedTab == .comments, replyThread == nil,
++              !showComposer, !showLogin, let first = model.comments.first else { return }
++        waitingForFirst = false
++        readRow(.comment(first.id))
++    }
++
++    private func moveReader(_ direction: MoveCommandDirection, item: CommentItem, inThread: Bool) {
++        let list = inThread ? replyThreadItems : model.comments
++        guard let index = list.firstIndex(where: { $0.id == item.id }) else { return }
++        switch direction {
++        case .left:
++            if inThread { closeReplyThread() }
++            else {
++                lastReadID = item.id
++                onVideo()
++            }
++        case .right:
++            focused = .write(item.id)
++        case .up, .down:
++            let position = index + (direction == .down ? 1 : -1)
++            if list.indices.contains(position) {
++                let key = list[position].id
++                readRow(inThread ? .reply(key) : .comment(key))
++            } else if position < 0 {
++                focused = inThread ? .replyRoot : .compose
++            } else if inThread && replyThreadHasMore {
++                let threadID = replyThread?.id
++                Task { @MainActor in
++                    if !replyThreadLoading { await loadReplyThread(reset: false) }
++                    guard replyThread?.id == threadID, focused == .reply(item.id),
++                          replyThreadItems.indices.contains(position) else { return }
++                    readRow(.reply(replyThreadItems[position].id))
++                }
++            } else if !inThread && model.commentHasMore {
++                Task { @MainActor in
++                    await model.loadComments(reset: false)
++                    guard replyThread == nil, focused == .comment(item.id),
++                          model.comments.indices.contains(position) else { return }
++                    readRow(.comment(model.comments[position].id))
++                }
++            } else {
++                model.showToast(inThread ? "已到最后一条回复" : "已到最后一条评论")
++            }
++        @unknown default: break
++        }
++    }
++
++    private var panelContent: some View {
+         VStack(spacing: 0) {
+             header
+@@ -59,21 +140,35 @@ struct TVCommentsPanel: View {
+             }
+         }
+-        .tvFrostedPanel(shape: TVDesign.floatingPageShape, elevated: false)
++        .padding(.vertical, TVDesign.trailingPanelScreenInset)
++        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
++        .background(.ultraThinMaterial)
++        .overlay(alignment: .leading) {
++            Rectangle().fill(reading ? TVDesign.accent : Color.clear).frame(width: 3)
++        }
+         .focusSection()
+         .focusScope(panelFocusScope)
+-        .onExitCommand(perform: handleExit)
+-        .defaultFocus($focused, .compose)
+-        .task {
++        .onExitCommand(perform: reading ? handleExit : nil)
++        .task(id: model.current?.id) {
++            guard !Task.isCancelled, let id = model.current?.id else { return }
++            if reading { focused = .video }
+             await model.loadComments()
+-            try? await Task.sleep(for: .milliseconds(160))
+-            if focused == nil {
+-                focused = .compose
+-                resetFocus(in: panelFocusScope)
+-            }
++            guard !Task.isCancelled, model.current?.id == id, reading else { return }
++            focusFirstComment()
++            if model.comments.isEmpty && model.commentLoadError != nil { focused = .commentsRetry }
+         }
+-        .onAppear {
+-            focused = .compose
+-            resetFocus(in: panelFocusScope)
++        .onChange(of: reading) { _, active in
++            moveSerial &+= 1
++            targetRow = nil
++            guard active else { focused = nil; return }
++            selectedTab = .comments
++            if let lastReadID, model.comments.contains(where: { $0.id == lastReadID }) {
++                readRow(.comment(lastReadID))
++            } else {
++                focused = model.commentLoadError == nil ? .video : .commentsRetry
++                waitingForFirst = true
++                focusFirstComment()
++            }
+         }
++        .onChange(of: model.comments.first?.id) { _, _ in focusFirstComment() }
+         .onChange(of: selectedTab) { _, tab in
+             if tab == .danmaku {
+@@ -82,8 +177,8 @@ struct TVCommentsPanel: View {
+         }
+         .onChange(of: model.commentLoadError) { _, error in
+-            guard error != nil, selectedTab == .comments else { return }
++            guard reading, error != nil, selectedTab == .comments else { return }
+             Task { @MainActor in
+                 try? await Task.sleep(for: .milliseconds(120))
+-                guard model.commentLoadError != nil else { return }
++                guard reading, model.commentLoadError != nil else { return }
+                 focused = .commentsRetry
+                 resetFocus(in: panelFocusScope)
+@@ -170,18 +265,47 @@ struct TVCommentsPanel: View {
+     }
+ 
++    private var controlsHint: String {
++        if !reading { return "↑↓ 换视频   ·   ← 读评论   ·   返回关闭" }
++        if replyThread != nil { return "↑↓ 翻回复   ·   返回收起回复" }
++        if selectedTab == .danmaku { return "↑↓ 浏览弹幕   ·   返回关闭" }
++        if model.comments.isEmpty { return "选「回视频」保留分屏   ·   返回关闭" }
++        return "↑↓ 翻评论   ·   确认看回复   ·   → 更多\n← 回视频，保留分屏   ·   返回关闭"
++    }
++
+     private var header: some View {
+-        HStack(alignment: .center, spacing: 14) {
+-            VStack(alignment: .leading, spacing: 5) {
++        VStack(alignment: .leading, spacing: 13) {
++            HStack(spacing: 12) {
+                 Text(replyThread == nil ? selectedTab.rawValue : "回复")
+-                    .font(.system(size: TVDesign.titleSize, weight: .bold))
++                    .font(.system(size: 32, weight: .bold))
+                 Text(headerSubtitle)
+-                    .font(.system(size: TVDesign.secondarySize, weight: .medium))
++                    .font(.system(size: 21, weight: .medium))
++                    .lineLimit(1)
+                     .foregroundStyle(TVDesign.secondaryText)
++                Spacer(minLength: 4)
++                if replyThread == nil {
++                    Button("回视频", action: onVideo)
++                        .font(.system(size: 22, weight: .medium))
++                        .buttonStyle(TVFocusedButtonStyle(shape: AnyShape(Capsule())))
++                        .focused($focused, equals: .video)
++                        .accessibilityIdentifier("doutv.comments.video")
++                }
++                Button(action: handleExit) {
++                    Image(systemName: replyThread == nil ? "xmark" : "chevron.backward")
++                        .font(.system(size: 22, weight: .bold))
++                        .frame(width: 54, height: 54)
++                }
++                .buttonStyle(TVFocusedButtonStyle(shape: AnyShape(Circle())))
++                .focused($focused, equals: .close)
++                .accessibilityLabel(replyThread == nil ? "关闭评论" : "收起回复")
++                .accessibilityIdentifier("doutv.comments.close")
+             }
+-            Spacer()
++            Text(controlsHint)
++                .font(.system(size: 23, weight: .medium))
++                .lineSpacing(5).lineLimit(2).minimumScaleFactor(0.82)
++                .foregroundStyle(reading ? Color.white : TVDesign.accent)
++                .accessibilityIdentifier("doutv.comments.hint")
+         }
+         .padding(.horizontal, TVDesign.panelHeaderInset)
+-        .padding(.top, TVDesign.panelTopInset)
+-        .padding(.bottom, TVDesign.panelSectionSpacing)
++        .padding(.vertical, 14)
+     }
+ 
+@@ -357,4 +481,6 @@ struct TVCommentsPanel: View {
+                                 .buttonStyle(CommentRowButtonStyle())
+                                 .focused($focused, equals: .reply(reply.id))
++                                .onMoveCommand { moveReader($0, item: reply, inThread: true) }
++                                .id(CommentFocus.reply(reply.id))
+                                 .onAppear {
+                                     if reply.id == replyThreadItems.last?.id,
+@@ -414,4 +540,8 @@ struct TVCommentsPanel: View {
+             .buttonStyle(TVPanelWideButtonStyle())
+             .focused($focused, equals: .replyRoot)
++            .onMoveCommand { direction in
++                if direction == .left { closeReplyThread() }
++                else if let first = replyThreadItems.first { readRow(.reply(first.id)) }
++            }
+             .accessibilityIdentifier("doutv.comment.reply.root")
+             .padding(.horizontal, TVDesign.panelContentInset)
+@@ -478,5 +608,5 @@ struct TVCommentsPanel: View {
+                         commentEntry(comment)
+                             .onAppear {
+-                                if comment.id == model.comments.last?.id,
++                                if reading, comment.id == model.comments.last?.id,
+                                    model.commentHasMore,
+                                    !model.commentsLoading {
+@@ -611,13 +741,23 @@ struct TVCommentsPanel: View {
+         return VStack(alignment: .leading, spacing: 0) {
+             Button {
+-                replyTarget = displayed
+-                showComposer = true
++                if displayed.replies > 0 { openReplyThread(displayed) }
++                else { focused = .write(comment.id) }
+             } label: {
+-                commentRow(displayed)
++                VStack(alignment: .leading, spacing: 4) {
++                    commentRow(displayed)
++                    if displayed.replies > 0 {
++                        Text("确认展开 \(displayed.replies) 条回复")
++                            .font(.system(size: 22, weight: .semibold))
++                            .padding(.horizontal, TVDesign.panelContentInset)
++                            .padding(.bottom, 12)
++                    }
++                }
+             }
+             .buttonStyle(CommentRowButtonStyle())
+             .focused($focused, equals: .comment(comment.id))
++            .onMoveCommand { moveReader($0, item: comment, inThread: false) }
++            .id(CommentFocus.comment(comment.id))
+             .accessibilityLabel(
+-                "\(comment.name)的评论：\(comment.text)。选择以回复"
++                "\(comment.name)的评论：\(comment.text)。确认查看回复，右键操作"
+             )
+             .accessibilityIdentifier("doutv.comment")
+@@ -634,23 +774,4 @@ struct TVCommentsPanel: View {
+             }
+ 
+-            if displayed.replies > 0, replyThread == nil {
+-                Button {
+-                    openReplyThread(displayed)
+-                } label: {
+-                    Label(
+-                        "查看 \(displayed.replies) 条回复",
+-                        systemImage: "arrowshape.turn.up.left.2"
+-                    )
+-                    .font(.system(size: TVDesign.secondarySize, weight: .semibold))
+-                    .padding(.horizontal, 16)
+-                    .frame(minHeight: 48)
+-                }
+-                .buttonStyle(TVCommentTranslateButtonStyle())
+-                .focused($focused, equals: .replies(comment.id))
+-                .accessibilityHint("打开回复列表")
+-                .accessibilityIdentifier("doutv.comment.replies")
+-                .padding(.horizontal, TVDesign.panelContentInset)
+-            }
+-
+             commentActions(comment)
+         }
+@@ -660,4 +781,18 @@ struct TVCommentsPanel: View {
+         let displayed = model.displayedComment(comment)
+         return HStack(spacing: 12) {
++            Button("回复") {
++                replyTarget = displayed
++                showComposer = true
++            }
++            .font(.system(size: TVDesign.secondarySize, weight: .semibold))
++            .buttonStyle(TVCommentTranslateButtonStyle())
++            .focused($focused, equals: .write(comment.id))
++            .onMoveCommand { direction in
++                if direction == .right { focused = .like(comment.id) }
++                else if replyThread == nil { readRow(.comment(comment.id)) }
++                else if replyThread?.id == comment.id { focused = .replyRoot }
++                else { readRow(.reply(comment.id)) }
++            }
++            .accessibilityIdentifier("doutv.comment.write")
+             Button {
+                 Task { await model.toggleCommentLike(comment) }
+@@ -824,4 +959,6 @@ struct TVCommentsPanel: View {
+ 
+     private func openReplyThread(_ comment: CommentItem) {
++        threadSerial &+= 1
++        replyThreadLoading = false
+         replyThread = comment
+         replyThreadItems = []
+@@ -834,4 +971,6 @@ struct TVCommentsPanel: View {
+     private func closeReplyThread() {
+         guard let thread = replyThread else { return }
++        threadSerial &+= 1
++        replyThreadLoading = false
+         withAnimation(.easeInOut(duration: 0.18)) {
+             replyThread = nil
+@@ -841,10 +980,11 @@ struct TVCommentsPanel: View {
+         Task { @MainActor in
+             try? await Task.sleep(for: .milliseconds(140))
+-            focused = .replies(thread.id)
+-            resetFocus(in: panelFocusScope)
++            guard replyThread == nil else { return }
++            readRow(.comment(thread.id))
+         }
+     }
+ 
+     private func handleExit() {
++        guard reading else { return }
+         if replyThread != nil {
+             closeReplyThread()
+@@ -865,5 +1005,6 @@ struct TVCommentsPanel: View {
+         }
+         replyThreadLoading = true
+-        defer { replyThreadLoading = false }
++        let request = threadSerial
++        defer { if request == threadSerial { replyThreadLoading = false } }
+         do {
+             let page = try await model.fetchCommentReplies(
+@@ -871,5 +1012,5 @@ struct TVCommentsPanel: View {
+                 cursor: reset ? 0 : replyThreadCursor
+             )
+-            guard replyThread?.id == thread.id else { return }
++            guard threadSerial == request, replyThread?.id == thread.id else { return }
+             var seen = Set(replyThreadItems.map(\.id))
+             replyThreadItems.append(
+@@ -883,5 +1024,5 @@ struct TVCommentsPanel: View {
+             }
+         } catch {
+-            guard replyThread?.id == thread.id else { return }
++            guard threadSerial == request, replyThread?.id == thread.id else { return }
+             replyThreadError = error.localizedDescription
+             if reset {
+@@ -893,6 +1034,8 @@ struct TVCommentsPanel: View {
+     private func focusFirstReply() async {
+         try? await Task.sleep(for: .milliseconds(160))
++        guard replyThread != nil else { return }
+         if let first = replyThreadItems.first {
+-            focused = .reply(first.id)
++            readRow(.reply(first.id))
++            return
+         } else if replyThreadError != nil {
+             focused = .replyRetry
+@@ -905,4 +1048,5 @@ struct TVCommentsPanel: View {
+     private func focusReplyError() async {
+         try? await Task.sleep(for: .milliseconds(120))
++        guard replyThread != nil else { return }
+         focused = .replyRetry
+         resetFocus(in: panelFocusScope)
 diff --git a/DouTV/TVDanmakuOverlay.swift b/DouTV/TVDanmakuOverlay.swift
 index bde9c18..41f8308 100644
 --- a/DouTV/TVDanmakuOverlay.swift
@@ -876,10 +1447,10 @@ index bde9c18..41f8308 100644
          )
      }
 diff --git a/DouTV/TVFeedScreen.swift b/DouTV/TVFeedScreen.swift
-index 304fc5c..461f874 100644
+index 304fc5c..9b3cb54 100644
 --- a/DouTV/TVFeedScreen.swift
 +++ b/DouTV/TVFeedScreen.swift
-@@ -50,4 +50,9 @@ struct TVFeedScreen: View {
+@@ -50,4 +50,10 @@ struct TVFeedScreen: View {
      @State private var bufferingIndicatorTask: Task<Void, Never>?
      @State private var pagingLocked = false
 +    @State private var selectDelay: Task<Void, Never>?
@@ -887,43 +1458,300 @@ index 304fc5c..461f874 100644
 +    @State private var selectDown = false
 +    @State private var ignoreSelectUntil: TimeInterval = 0
 +    @State private var railEnabled = false
++    @State private var readingComments = false
      @State private var seekFeedback: String?
      @State private var seekFeedbackTask: Task<Void, Never>?
-@@ -513,4 +518,5 @@ struct TVFeedScreen: View {
+@@ -146,14 +152,22 @@ struct TVFeedScreen: View {
+     private var feedRoot: some View {
+         ZStack {
+-            ambientBackdrop
+-            feedContentLayer
+-            playbackLeadingIndicatorLayer
+-            playbackStatusLayer
++            // Resize the same AVPlayer surface and its overlays together.
++            ZStack {
++                ambientBackdrop
++                feedContentLayer
++                playbackLeadingIndicatorLayer
++                playbackStatusLayer
++                progressHintLayer
++                seekFeedbackLayer
++                playbackFeedbackLayer
++            }
++            .frame(maxWidth: .infinity, maxHeight: .infinity)
++            .clipped()
++            .padding(.trailing, dockVisible ? trailingPanelWidth : 0)
+             sidePanelLayer
+             toastLayer
+-            progressHintLayer
+-            seekFeedbackLayer
+-            playbackFeedbackLayer
+         }
++        .background(Color.black)
++        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: dockVisible)
+         // Playback overlays live in physical-screen coordinates. Applying the
+         // 60 pt overscan margin explicitly here prevents SwiftUI's inherited
+@@ -183,10 +197,10 @@ struct TVFeedScreen: View {
+         .focusSection()
+         .disabled(
+-            sidePanelVisible
++            panelOwnsFocus
+                 || navigationVisible
+                 || model.playback.playbackError != nil
+         )
+         .accessibilityHidden(
+-            sidePanelVisible
++            panelOwnsFocus
+                 || navigationVisible
+                 || model.playback.playbackError != nil
+@@ -196,5 +210,5 @@ struct TVFeedScreen: View {
+     @ViewBuilder
+     private var playbackStatusLayer: some View {
+-        if !sidePanelVisible {
++        if !panelOwnsFocus {
+             if let error = model.playback.playbackError {
+                 playbackFailureView(error)
+@@ -383,41 +397,20 @@ struct TVFeedScreen: View {
+             .transition(.move(edge: .trailing).combined(with: .opacity))
+             .zIndex(3)
+-        } else if showComments {
+-            GeometryReader { proxy in
+-                HStack(spacing: 0) {
+-                    Spacer(minLength: 0)
+-                    TVCommentsPanel(model: model, onClose: {
+-                        withAnimation(.easeInOut(duration: 0.22)) {
+-                            showComments = false
+-                        }
+-                    })
+-                    .frame(
+-                        width: trailingPanelWidth,
+-                        height: TVDesign.trailingPanelHeight(
+-                            for: proxy.size.height
+-                        )
+-                    )
+-                    .clipShape(TVDesign.floatingPageShape)
+-                    .overlay {
+-                        Color.clear
+-                            .frame(
+-                                width: trailingPanelWidth,
+-                                height: TVDesign.trailingPanelHeight(
+-                                    for: proxy.size.height
+-                                )
+-                            )
+-                            .accessibilityElement(children: .ignore)
+-                            .accessibilityLabel("评论与弹幕边栏")
+-                            .accessibilityIdentifier("doutv.comments.panel.frame")
+-                    }
+-                    .padding(TVDesign.trailingPanelScreenInset)
+-                }
+-                .frame(
+-                    maxWidth: .infinity,
+-                    maxHeight: .infinity,
+-                    alignment: .trailing
+-                )
+-            }
+-            .ignoresSafeArea()
++        } else if dockVisible {
++            TVCommentsPanel(
++                model: model,
++                reading: $readingComments,
++                onVideo: parkComments,
++                onClose: closeComments
++            )
++            .id(model.current?.id)
++            .frame(width: trailingPanelWidth)
++            .frame(maxHeight: .infinity)
++            .background(Color(red: 0.10, green: 0.11, blue: 0.15))
++            .overlay(alignment: .leading) {
++                Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1)
++            }
++            .disabled(!commentsOwnFocus)
++            .frame(maxWidth: .infinity, alignment: .trailing)
+             .transition(.move(edge: .trailing).combined(with: .opacity))
+             .zIndex(2)
+@@ -480,5 +473,5 @@ struct TVFeedScreen: View {
+     private var progressHintLayer: some View {
+         if let progressHint,
+-           !sidePanelVisible,
++           !panelOwnsFocus,
+            !isInitialLoading,
+            !model.refreshing,
+@@ -513,9 +506,10 @@ struct TVFeedScreen: View {
                  isActive: presentationMode == .authorPlayback
                      || model.authorPlaybackContext == nil,
 +                captureSelect: { canSelectShort },
                  captureDirectionalPresses: {
                      model.progressVisible
-@@ -552,4 +558,5 @@ struct TVFeedScreen: View {
+                         && focused == .progress
+                         && !progressTouchActive
+-                        && !showComments
++                        && !commentsOwnFocus
+                         && !showAuthor
+                         && !showMore
+@@ -529,5 +523,5 @@ struct TVFeedScreen: View {
+                     model.progressVisible
+                         && focused == .progress
+-                        && !showComments
++                        && !commentsOwnFocus
+                         && !showAuthor
+                         && !showMore
+@@ -552,4 +546,5 @@ struct TVFeedScreen: View {
                  return
              }
 +            if target == .playback || target == .progress { railEnabled = false }
              if isActionRailTarget(target) {
                  lastActionRailTarget = target
-@@ -587,4 +594,5 @@ struct TVFeedScreen: View {
+@@ -564,5 +559,6 @@ struct TVFeedScreen: View {
+         }
+         .onChange(of: model.progressVisible) { _, visible in
+-            if !visible, !showComments, !showAuthor, !showMore {
++            if !visible { clearSeekFeedback() }
++            if !visible, !commentsOwnFocus, !showAuthor, !showMore {
+                 progressFocusTask?.cancel()
+                 progressFocusTask = nil
+@@ -587,4 +583,5 @@ struct TVFeedScreen: View {
          }
          .onDisappear {
 +            clearShortSelection()
              bufferingIndicatorTask?.cancel()
              playbackFeedbackTask?.cancel()
-@@ -772,4 +780,5 @@ struct TVFeedScreen: View {
+@@ -592,4 +589,5 @@ struct TVFeedScreen: View {
+             progressFocusTask?.cancel()
+             progressHintTask?.cancel()
++            clearSeekFeedback()
+         }
+     }
+@@ -615,4 +613,6 @@ struct TVFeedScreen: View {
+         }
+         .onChange(of: model.current?.id) { _, _ in
++            cancelPendingHorizontalTap()
++            clearSeekFeedback()
+             guard
+                 !showAuthor,
+@@ -683,8 +683,6 @@ struct TVFeedScreen: View {
+         feedPresentationLifecycle
+         .onChange(of: showComments) { _, shown in
+-            if shown {
+-                model.hidePlayerProgress()
+-                focused = .playback
+-            } else {
++            if !shown {
++                readingComments = false
+                 restorePlaybackFocus()
+             }
+@@ -772,4 +770,5 @@ struct TVFeedScreen: View {
  
                      actionRail(item)
 +                        .disabled(!railEnabled)
                          .frame(width: TVDesign.actionRailWidth)
                          .padding(.trailing, TVDesign.videoOverlayInset)
-@@ -1445,7 +1454,7 @@ struct TVFeedScreen: View {
+@@ -899,6 +898,5 @@ struct TVFeedScreen: View {
+                 accessibilityLabel: "评论，\(FeedFormatting.compactCount(item.stats.comment)) 条"
+             ) {
+-                showComments = true
+-                Task { await model.loadComments() }
++                openComments()
+             }
+ 
+@@ -1113,4 +1111,9 @@ struct TVFeedScreen: View {
+                         .accessibilityIdentifier("doutv.progress.current-time")
+                     Spacer()
++                    Text("← 快退  ·  → 快进  ·  ↑ 更多")
++                        .font(.system(size: 21, weight: .medium))
++                        .lineLimit(1)
++                        .minimumScaleFactor(0.8)
++                    Spacer()
+                     Text(FeedFormatting.duration(total))
+                 }
+@@ -1313,5 +1316,5 @@ struct TVFeedScreen: View {
+     private func seekFeedbackView(_ text: String) -> some View {
+         VStack(spacing: 10) {
+-            Image(systemName: text.hasPrefix("快退") ? "gobackward.10" : "goforward.10")
++            Image(systemName: text.contains("快退") ? "backward.fill" : "forward.fill")
+                 .font(.system(size: 42, weight: .semibold))
+             Text(text)
+@@ -1403,5 +1406,5 @@ struct TVFeedScreen: View {
+     @ViewBuilder
+     private var playbackFeedbackLayer: some View {
+-        if let playbackFeedback, !sidePanelVisible {
++        if let playbackFeedback, !panelOwnsFocus {
+             VStack(spacing: 12) {
+                 Image(systemName: playbackFeedback.symbol)
+@@ -1439,13 +1442,35 @@ struct TVFeedScreen: View {
+     }
+ 
+-    private var sidePanelVisible: Bool {
+-        showComments || showAuthor || showMore
++    private var dockVisible: Bool { showComments && !showAuthor && !showMore }
++    private var commentsOwnFocus: Bool { dockVisible && readingComments }
++    private var panelOwnsFocus: Bool { commentsOwnFocus || showAuthor || showMore }
++
++    private func openComments() {
++        clearShortSelection()
++        clearProgressHint()
++        model.hidePlayerProgress()
++        railEnabled = false
++        focused = nil
++        readingComments = true
++        showComments = true
++    }
++
++    private func parkComments() {
++        readingComments = false
++        restorePlaybackFocus()
++        focusEventually(.playback)
++    }
++
++    private func closeComments() {
++        blockNavigationReopen()
++        readingComments = false
++        showComments = false
+     }
+ 
      private var playbackAccessibilityHint: String {
          if presentationMode == .authorPlayback {
 -            return "上下只切换该作者的作品，左右移动到右侧操作按钮；按选择键打开进度条，进度条上左右快退快进，菜单键先返回视频，再次按下返回作者详情"
-+            return "上下只切换该作者的作品，右键快进15秒，左键进入操作栏；单击确认键显示进度，双击点赞，长按收藏，进度条上左右快退快进，菜单键先返回视频，再次按下返回作者详情"
++            return "上下只切换该作者的作品，右键快进15秒，左键打开评论，单击确认后按上进入操作栏；单击确认键显示进度，双击点赞，长按收藏，进度条上左右快退快进，菜单键先返回视频，再次按下返回作者详情"
          }
 -        return "上下切换视频，右键进入右侧操作按钮；按选择键打开进度条，进度条上左右快退快进、上下切换到右侧操作按钮，点按播放暂停键切换播放，快速双击刷新当前视频流，菜单键打开导航"
-+        return "上下切换视频，右键快进15秒，左键进入操作栏；单击确认键显示进度，双击点赞，长按收藏，进度条上左右快退快进、上下切换到右侧操作按钮，点按播放暂停键切换播放，快速双击刷新当前视频流，菜单键打开导航"
++        return "上下切换视频，右键快进15秒，左键打开评论，单击确认后按上进入操作栏；单击确认键显示进度，双击点赞，长按收藏，进度条上左右快退快进、上下切换到右侧操作按钮，点按播放暂停键切换播放，快速双击刷新当前视频流，菜单键打开导航"
      }
  
-@@ -1616,6 +1625,42 @@ struct TVFeedScreen: View {
+@@ -1472,5 +1497,5 @@ struct TVFeedScreen: View {
+             guard
+                 generation == feedFocusRequestGeneration,
+-                !sidePanelVisible,
++                !panelOwnsFocus,
+                 !showLogin,
+                 !navigationVisible,
+@@ -1483,4 +1508,5 @@ struct TVFeedScreen: View {
+             }
+             if model.isFeedContentVisible {
++                if model.progressVisible && focused == .progress { return }
+                 focused = preferProgressWhenVisible && model.progressVisible
+                     ? .progress
+@@ -1522,5 +1548,5 @@ struct TVFeedScreen: View {
+         guard error != nil else {
+             playbackRecoveryFocused = nil
+-            if !sidePanelVisible {
++            if !panelOwnsFocus {
+                 requestFeedFocus()
+             }
+@@ -1537,5 +1563,5 @@ struct TVFeedScreen: View {
+         guard
+             model.playback.playbackError != nil,
+-            !sidePanelVisible,
++            !panelOwnsFocus,
+             !showLogin,
+             !navigationVisible
+@@ -1547,5 +1573,5 @@ struct TVFeedScreen: View {
+             guard
+                 model.playback.playbackError != nil,
+-                !sidePanelVisible,
++                !panelOwnsFocus,
+                 !showLogin,
+                 !navigationVisible
+@@ -1616,6 +1642,42 @@ struct TVFeedScreen: View {
  
      private func activateCurrentContent() {
 -        guard model.current != nil else { return }
@@ -933,7 +1761,7 @@ index 304fc5c..461f874 100644
 +    }
 +
 +    private var canSelectShort: Bool {
-+        focused == .playback && !model.progressVisible && !sidePanelVisible &&
++        focused == .playback && !model.progressVisible && !panelOwnsFocus &&
 +        !navigationVisible && !showLogin && model.current != nil &&
 +        model.playback.playbackError == nil && model.isFeedContentVisible
 +    }
@@ -968,26 +1796,86 @@ index 304fc5c..461f874 100644
 +        }
      }
  
-@@ -1714,5 +1759,5 @@ struct TVFeedScreen: View {
+@@ -1631,5 +1693,5 @@ struct TVFeedScreen: View {
+                 !Task.isCancelled,
+                 model.progressVisible,
+-                !sidePanelVisible,
++                !panelOwnsFocus,
+                 !showLogin,
+                 !navigationVisible,
+@@ -1667,5 +1729,5 @@ struct TVFeedScreen: View {
+         DispatchQueue.main.async {
+             guard
+-                !sidePanelVisible,
++                !panelOwnsFocus,
+                 !showLogin,
+                 !navigationVisible,
+@@ -1688,5 +1750,5 @@ struct TVFeedScreen: View {
+             !progressTouchActive,
+             activeHoldDirection == nil,
+-            !sidePanelVisible,
++            !panelOwnsFocus,
+             !showLogin,
+             !navigationVisible
+@@ -1714,5 +1776,5 @@ struct TVFeedScreen: View {
          progressHintTask?.cancel()
          withAnimation(.easeOut(duration: 0.12)) {
 -            progressHint = "上下键切换视频"
-+            progressHint = "上下切换视频 · 双击点赞 · 长按收藏"
++            progressHint = "← 看评论 · → 快进 · 双击确认点赞 · 长按确认收藏"
          }
          progressHintTask = Task { @MainActor in
-@@ -1822,4 +1867,5 @@ struct TVFeedScreen: View {
+@@ -1818,8 +1880,10 @@ struct TVFeedScreen: View {
+         }
+         model.playback.seek(to: targetTime)
++        dismissAfterSeek()
+     }
+ 
      private func focusActionRailFromProgress(_ target: TVFocusTarget) {
          guard isActionRailTarget(target) else { return }
 +        railEnabled = true
          lastActionRailTarget = target
          cancelPendingHorizontalTap()
-@@ -1830,4 +1876,5 @@ struct TVFeedScreen: View {
+@@ -1830,15 +1894,9 @@ struct TVFeedScreen: View {
  
      private func handleMenuExit() {
 +        clearShortSelection()
          if showMore {
              closeMorePanel()
-@@ -2010,4 +2057,11 @@ struct TVFeedScreen: View {
+             return
+         }
+-        if showComments {
+-            blockNavigationReopen()
+-            withAnimation(.easeInOut(duration: 0.22)) {
+-                showComments = false
+-            }
+-            return
+-        }
+         if showAuthor {
+             closeAuthorPanel()
+@@ -1859,4 +1917,8 @@ struct TVFeedScreen: View {
+             return
+         }
++        if showComments {
++            closeComments()
++            return
++        }
+         if presentationMode == .authorPlayback {
+             onExitRoot?()
+@@ -1975,5 +2037,5 @@ struct TVFeedScreen: View {
+             guard
+                 !showAuthor,
+-                !sidePanelVisible,
++                !panelOwnsFocus,
+                 !navigationVisible,
+                 !showLogin
+@@ -1991,5 +2053,5 @@ struct TVFeedScreen: View {
+             guard
+                 !showAuthor,
+-                !sidePanelVisible,
++                !panelOwnsFocus,
+                 !navigationVisible,
+                 !showLogin
+@@ -2010,4 +2072,11 @@ struct TVFeedScreen: View {
  
      private func handleDirectionalPressBegan(_ type: UIPress.PressType) {
 +        if type == .select {
@@ -999,7 +1887,7 @@ index 304fc5c..461f874 100644
 +        }
          guard
              model.progressVisible,
-@@ -2028,4 +2082,14 @@ struct TVFeedScreen: View {
+@@ -2028,4 +2097,14 @@ struct TVFeedScreen: View {
  
      private func handleDirectionalHoldBegan(_ type: UIPress.PressType) {
 +        if type == .select {
@@ -1014,7 +1902,7 @@ index 304fc5c..461f874 100644
 +        }
          guard
              model.progressVisible,
-@@ -2046,4 +2110,11 @@ struct TVFeedScreen: View {
+@@ -2046,7 +2125,21 @@ struct TVFeedScreen: View {
  
      private func handleDirectionalPressEnded(_ type: UIPress.PressType, didHold: Bool) {
 +        if type == .select {
@@ -1024,15 +1912,60 @@ index 304fc5c..461f874 100644
 +            else { selectShortTap() }
 +            return
 +        }
++        guard type == .leftArrow || type == .rightArrow else { return }
          if didHold {
++            cancelPendingHorizontalTap()
              endHorizontalHold()
-@@ -2171,4 +2242,5 @@ struct TVFeedScreen: View {
+-            return
++        } else if let direction = pendingHorizontalDirection, model.progressVisible,
++                  focused == .progress, !progressTouchActive {
++            let steps = max(1, pendingHorizontalTapCount)
++            cancelPendingHorizontalTap()
++            let delta = direction == .next ? ShortsRemoteRouter.seekInterval : -ShortsRemoteRouter.seekInterval
++            seek(by: delta * Double(steps))
+         }
+     }
+@@ -2090,5 +2183,5 @@ struct TVFeedScreen: View {
+         DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+             guard
+-                !showComments,
++                !commentsOwnFocus,
+                 !showAuthor,
+                 !showMore,
+@@ -2108,5 +2201,5 @@ struct TVFeedScreen: View {
+         DispatchQueue.main.async {
+             guard
+-                !showComments,
++                !commentsOwnFocus,
+                 !showAuthor,
+                 !showMore,
+@@ -2133,4 +2226,5 @@ struct TVFeedScreen: View {
+         focused = .progress
+         cancelPendingHorizontalTap()
++        clearSeekFeedback()
+         activeHoldDirection = direction
+         holdSpeed = HoldSeekSpeed()
+@@ -2158,12 +2252,5 @@ struct TVFeedScreen: View {
+         focused = .progress
+         model.playerProgressInteractionDidEnd()
+-        seekFeedbackTask?.cancel()
+-        seekFeedbackTask = Task { @MainActor in
+-            try? await Task.sleep(for: .milliseconds(700))
+-            guard !Task.isCancelled else { return }
+-            withAnimation(.easeIn(duration: 0.14)) {
+-                seekFeedback = nil
+-            }
+-        }
++        if !progressTouchActive { dismissAfterSeek() }
+     }
+ 
+@@ -2171,4 +2258,5 @@ struct TVFeedScreen: View {
          _ direction: MoveCommandDirection
      ) {
 +        clearShortSelection()
          guard !model.progressVisible else { return }
          switch direction {
-@@ -2177,21 +2249,13 @@ struct TVFeedScreen: View {
+@@ -2177,21 +2265,11 @@ struct TVFeedScreen: View {
          case .down:
              advanceShort(.next)
 -        case .left, .right:
@@ -1051,24 +1984,69 @@ index 304fc5c..461f874 100644
 -            if isActionRailTarget(target) {
 -                lastActionRailTarget = target
 -            }
+-            focused = target
 +        case .right:
-+            guard model.current != nil, !sidePanelVisible, !navigationVisible, !showLogin else { return }
++            guard model.current != nil, !panelOwnsFocus, !navigationVisible, !showLogin else { return }
 +            revealPlaybackControls()
 +            seek(by: ShortsRemoteRouter.seekInterval)
 +        case .left:
-+            railEnabled = true
-+            let target = lastActionRailTarget ?? .author
-             focused = target
-+            focusEventually(target)
++            guard model.current != nil, !panelOwnsFocus, !navigationVisible, !showLogin else { return }
++            openComments()
          @unknown default:
              focused = .playback
-@@ -2281,5 +2345,5 @@ struct TVFeedScreen: View {
+@@ -2206,4 +2284,5 @@ struct TVFeedScreen: View {
+             return
+         }
++        seekFeedbackTask?.cancel()
+         lastQueuedHorizontalAt = now
+         if pendingHorizontalDirection == direction {
+@@ -2259,10 +2338,10 @@ struct TVFeedScreen: View {
+ 
+     private func advanceShort(_ direction: FeedDirection) {
+-        guard !pagingLocked else { return }
++        guard !pagingLocked, !panelOwnsFocus else { return }
+         pagingLocked = true
+         model.advance(direction)
+         Task { @MainActor in
+             try? await Task.sleep(for: .milliseconds(120))
+-            focused = .playback
++            if !panelOwnsFocus && !model.progressVisible { focused = .playback }
+             pagingLocked = false
+         }
+@@ -2279,11 +2358,28 @@ struct TVFeedScreen: View {
+             seekFeedback = "\(prefix) \(Int(abs(seconds))) 秒 · \(time)"
+         }
++        dismissAfterSeek()
++    }
++
++    private func clearSeekFeedback() {
++        seekFeedbackTask?.cancel()
++        seekFeedbackTask = nil
++        seekFeedback = nil
++    }
++
++    // Only a completed seek gets the short timeout. Opening the timeline
++    // without seeking still leaves time to choose a control.
++    private func dismissAfterSeek() {
          seekFeedbackTask?.cancel()
++        let itemID = model.current?.id
          seekFeedbackTask = Task { @MainActor in
 -            try? await Task.sleep(for: .milliseconds(1_400))
-+            try? await Task.sleep(for: .milliseconds(3_500))
-             guard !Task.isCancelled else { return }
-             withAnimation(.easeIn(duration: 0.16)) {
+-            guard !Task.isCancelled else { return }
+-            withAnimation(.easeIn(duration: 0.16)) {
+-                seekFeedback = nil
+-            }
++            try? await Task.sleep(for: .milliseconds(350))
++            guard !Task.isCancelled, itemID == model.current?.id,
++                  activeHoldDirection == nil, !progressTouchActive,
++                  pendingHorizontalDirection == nil else { return }
++            seekFeedback = nil
++            seekFeedbackTask = nil
++            guard model.progressVisible, !panelOwnsFocus, !showLogin, !navigationVisible,
++                  focused == .progress || focused == .playback || focused == nil else { return }
++            returnToVideo(showHint: false)
+         }
+     }
 diff --git a/DouTV/TVLoginView.swift b/DouTV/TVLoginView.swift
 index 276ff3f..c70e49d 100644
 --- a/DouTV/TVLoginView.swift
@@ -1253,6 +2231,19 @@ index 276ff3f..c70e49d 100644
 +            Text("登录未完成").font(.system(size: 36, weight: .bold))
              Text(message)
                  .font(.system(size: TVDesign.bodySize, weight: .medium))
+diff --git a/DouTV/TVPlaybackMorePanel.swift b/DouTV/TVPlaybackMorePanel.swift
+index 56b81e5..b4cd1f9 100644
+--- a/DouTV/TVPlaybackMorePanel.swift
++++ b/DouTV/TVPlaybackMorePanel.swift
+@@ -207,6 +207,6 @@ struct TVPlaybackMorePanel: View {
+                 }
+                 moreAction(
+-                    title: model.autoNext ? "自动连播已开" : "单条循环中",
+-                    detail: model.autoNext ? "播完自动下一条" : "播完重播当前条",
++                    title: model.autoplaySummary,
++                    detail: model.autoNext ? "确认关闭连播" : "确认一直播放，定时请到设置",
+                     symbol: "play.square.stack",
+                     focus: .autoplay
 diff --git a/DouTV/TVRemoteInputObserver.swift b/DouTV/TVRemoteInputObserver.swift
 index c3fcc20..f094e08 100644
 --- a/DouTV/TVRemoteInputObserver.swift
@@ -1477,30 +2468,177 @@ index 1f68dbd..b5b01a6 100644
              resetFocus(in: rootFocusScope)
          }
 diff --git a/DouTV/TVSettingsScreen.swift b/DouTV/TVSettingsScreen.swift
-index 2659185..42eadfb 100644
+index 2659185..d5a74d0 100644
 --- a/DouTV/TVSettingsScreen.swift
 +++ b/DouTV/TVSettingsScreen.swift
-@@ -6,4 +6,6 @@ struct TVSettingsScreen: View {
+@@ -6,9 +6,15 @@ struct TVSettingsScreen: View {
      let onShowNavigation: () -> Void
      @FocusState private var focused: SettingsFocus?
 +    @AppStorage("tv.danmaku.size") private var selectedSize = 17
 +    @AppStorage("tv.danmaku.rows") private var selectedRows = 0
++    @State private var showRemoteGuide = false
      @State private var showKeywordEditor = false
      @State private var confirmClearCache = false
-@@ -11,4 +13,6 @@ struct TVSettingsScreen: View {
+ 
      private enum SettingsFocus: Hashable {
++        case remoteHelp, autoplay, stopAutoplay
          case quality(FeedVideoQuality)
 +        case font(Int)
 +        case rows(Int)
          case danmakuEnabled
          case danmaku(FeedDanmakuDensity)
-@@ -31,4 +35,5 @@ struct TVSettingsScreen: View {
+@@ -30,5 +36,7 @@ struct TVSettingsScreen: View {
+                     header
                      qualitySection
++                    autoplaySection
                      playbackPreferencesSection
 +                    danmakuSection
                      HStack(alignment: .top, spacing: TVDesign.moduleSpacing) {
                          recommendationSection
-@@ -239,4 +244,37 @@ struct TVSettingsScreen: View {
+@@ -49,5 +57,8 @@ struct TVSettingsScreen: View {
+             .frame(maxWidth: .infinity, maxHeight: .infinity)
+         }
+-        .defaultFocus($focused, .quality(.auto))
++        .defaultFocus($focused, .remoteHelp)
++        .fullScreenCover(isPresented: $showRemoteGuide, onDismiss: { focused = .remoteHelp }) {
++            TVRemoteGuide()
++        }
+         .onExitCommand {
+             onShowNavigation()
+@@ -79,4 +90,132 @@ struct TVSettingsScreen: View {
+             }
+             Spacer()
++            Button {
++                showRemoteGuide = true
++            } label: {
++                Label("遥控器帮助", systemImage: "appletvremote.gen3")
++                    .font(.system(size: 30, weight: .semibold))
++                    .padding(.horizontal, 32)
++                    .frame(height: 82)
++                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22))
++            }
++            .buttonStyle(TVFocusedButtonStyle())
++            .focused($focused, equals: .remoteHelp)
++            .accessibilityIdentifier("doutv.settings.remote-help")
++        }
++    }
++
++    @State private var minuteSlot = 29
++    @State private var dragOrigin: CGFloat?
++    private static let limits = Array(1...60) + [90, 120, 150, 180, 240, 300, 360, 420, 480, 540, 0]
++
++    private var durationName: String {
++        let minutes = Self.limits[minuteSlot]
++        if minutes == 0 { return "一直播放" }
++        if minutes < 60 { return "\(minutes) 分钟" }
++        return "\(minutes / 60) 小时" + (minutes % 60 == 0 ? "" : " 30 分钟")
++    }
++
++    private var position: CGFloat {
++        minuteSlot < 59 ? CGFloat(minuteSlot) / 118 : 0.5 + CGFloat(minuteSlot - 59) / 22
++    }
++
++    private func dragDuration(_ translation: CGFloat) {
++        guard let origin = dragOrigin else { return }
++        let x = min(1, max(0, origin + translation / 800))
++        minuteSlot = x <= 0.5 ? Int((x * 118).rounded()) : 59 + Int(((x - 0.5) * 22).rounded())
++    }
++
++    private var autoplaySection: some View {
++        TVSettingsSection(title: "自动播放下一个视频", subtitle: "左右点按或滑动选时长，按确认生效。仅计算短视频播放时间，定时结束后播完当前条再暂停。") {
++            HStack(spacing: 30) {
++                durationTrack
++                Button { model.setAutoplay(minutes: 0) } label: {
++                    Text("关闭连播").frame(width: 190, height: 80)
++                }
++                    .font(.system(size: 27, weight: .semibold))
++                    .buttonStyle(TVSettingsChoiceStyle(isSelected: !model.autoNext))
++                    .focused($focused, equals: .stopAutoplay)
++                    .accessibilityIdentifier("doutv.autoplay.stop")
++            }
++        }
++        .onAppear {
++            if let minutes = model.timedMinutes, let slot = Self.limits.firstIndex(of: minutes) {
++                minuteSlot = slot
++            }
++        }
++    }
++
++    private var durationTrack: some View {
++        Button {
++            let minutes = Self.limits[minuteSlot]
++            model.setAutoplay(minutes: minutes == 0 ? nil : minutes)
++        } label: {
++            VStack(spacing: 12) {
++                HStack {
++                    Text("确认选择  ·  " + durationName).bold()
++                    Spacer()
++                    Text(model.autoplaySummary).monospacedDigit()
++                        .accessibilityIdentifier("doutv.autoplay.status")
++                }
++                GeometryReader { geo in
++                    let length = max(1, geo.size.width - 30)
++                    ZStack(alignment: .leading) {
++                        Capsule().fill(.white.opacity(0.24)).frame(width: length, height: 8)
++                        Capsule().fill(Color.mint).frame(width: length * position, height: 8)
++                        ForEach([29, 59, 63, 66, 69, 70], id: \.self) { i in
++                            let fraction = i < 59 ? CGFloat(i) / 118 : 0.5 + CGFloat(i - 59) / 22
++                            Circle().fill(.white.opacity(0.86)).frame(width: 10, height: 10)
++                                .offset(x: length * fraction - 5)
++                        }
++                        Circle().fill(.white).frame(width: 30, height: 30)
++                            .offset(x: length * position - 15)
++                    }.padding(.leading, 15)
++                }.frame(height: 30)
++                HStack {
++                    Text("1 分钟")
++                    Spacer()
++                    Text("30 分钟")
++                    Spacer()
++                    Text("1 小时")
++                    Spacer()
++                    Text("4～5 小时")
++                    Spacer()
++                    Text("一直播放")
++                }.font(.system(size: 21))
++            }
++            .font(.system(size: 26))
++            .padding(.horizontal, 32).padding(.vertical, 18)
++            .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 22))
++        }
++        .buttonStyle(TVFocusedButtonStyle())
++        .focused($focused, equals: .autoplay)
++        .accessibilityLabel("自动连播时长")
++        .accessibilityValue(durationName + "，" + model.autoplaySummary)
++        .accessibilityIdentifier("doutv.autoplay.track")
++        .onMoveCommand { direction in
++            guard dragOrigin == nil else { return }
++            switch direction {
++            case .left: minuteSlot = max(0, minuteSlot - 1)
++            case .right:
++                if minuteSlot == Self.limits.count - 1 { focused = .stopAutoplay }
++                else { minuteSlot += 1 }
++            case .up: focused = .quality(model.videoQuality)
++            case .down: focused = .stopAutoplay
++            @unknown default: break
++            }
++        }
++        .overlay {
++            TVRemoteInputObserver(
++                isActive: focused == .autoplay && !showRemoteGuide,
++                captureDirectionalPresses: { false },
++                onDirectionBegan: { _ in }, onHoldBegan: { _ in }, onDirectionEnded: { _, _ in },
++                captureHorizontalPans: { focused == .autoplay },
++                onHorizontalPanBegan: { dragOrigin = position },
++                onHorizontalPanChanged: dragDuration,
++                onHorizontalPanEnded: { committed in
++                    if !committed { dragDuration(0) }
++                    dragOrigin = nil
++                }
++            ).frame(width: 0, height: 0).allowsHitTesting(false)
+         }
+     }
+@@ -239,4 +378,37 @@ struct TVSettingsScreen: View {
      }
  
 +    private var danmakuSection: some View {
@@ -1538,10 +2676,247 @@ index 2659185..42eadfb 100644
 +
      private var dataSection: some View {
          TVSettingsSection(
-@@ -262,4 +300,6 @@ struct TVSettingsScreen: View {
+@@ -262,4 +434,6 @@ struct TVSettingsScreen: View {
                      identifier: "doutv.settings.reset-playback"
                  ) {
 +                    selectedRows = 0
 +                    selectedSize = 17
                      model.resetPlaybackSettings()
                  }
+@@ -452,2 +626,236 @@ private struct TVBlockedKeywordsScreen: View {
+     }
+ }
++
++private enum GuideKey: String {
++    case up = "上", down = "下", left = "左", right = "右"
++    case center = "确认", double = "双击确认", hold = "长按确认"
++    case play = "播放 / 暂停", back = "返回", vertical = "上下选择", horizontal = "左右定位"
++}
++
++private struct RemoteLesson {
++    let name: String
++    let detail: String
++    let keys: [GuideKey]
++    init(_ name: String, _ detail: String, _ keys: GuideKey...) {
++        self.name = name
++        self.detail = detail
++        self.keys = keys
++    }
++}
++
++private struct TVRemoteGuide: View {
++    @Environment(\.dismiss) private var dismiss
++    @FocusState private var row: Int?
++    @State private var page = 0
++    @State private var step = 0
++    @State private var replay = 0
++    private static let sections: [(title: String, rows: [RemoteLesson])] = [
++        ("看视频", [
++            .init("上一条 / 下一条", "播放画面按上看上一条，按下看下一条。", .vertical),
++            .init("暂停和继续", "按播放 / 暂停键。快速连按两次会刷新当前内容流。", .play),
++            .init("快进 15 秒", "按右直接快进。停止操作后，进度条很快就会收起。", .right),
++            .init("快退和精确定位", "先按确认调出进度条，再按左快退、按右快进。也可左右滑动，松手定位。", .center, .horizontal)
++        ]),
++        ("互动", [
++            .init("点赞", "播放时快速按两次圆盘中央。已点赞的作品不会取消点赞。", .double),
++            .init("收藏", "按住圆盘中央约 0.65 秒。点赞和收藏都需要登录。", .hold),
++            .init("看作者或取消点赞、收藏", "单击确认，再按上进入操作栏。上下选头像、爱心或收藏，按确认。", .center, .up, .vertical, .center),
++            .init("更多播放操作", "单击确认，按上选中「更多」，再按确认。可以调整播放或反馈不感兴趣。", .center, .up, .center)
++        ]),
++        ("评论", [
++            .init("打开评论", "进度条收起后按左。视频缩到左侧，按上、下翻右侧评论。", .left, .vertical),
++            .init("边看评论边换视频", "在主评论上按左回视频，按上下换片。右侧同步换评论，再按左继续读。", .left, .vertical, .left),
++            .init("查看楼中楼", "选有回复的评论，按确认展开，上下翻回复。返回收起并回到原评论。", .center, .vertical, .back),
++            .init("回复或关闭", "在评论上按右进入回复等操作。主评论列表按返回关闭，视频恢复原大小。", .right)
++        ]),
++        ("找内容", [
++            .init("打开侧栏", "先用返回键收起浮层。在普通播放画面再按返回，上下选栏目，确认进入。", .back, .vertical, .center),
++            .init("关注与推荐", "从侧栏选「关注」看已关注的作者，或选「推荐」刷视频。", .vertical, .center),
++            .init("直播", "从侧栏进「直播」，选择直播间后确认。直播中按上浏览频道，确认显示控件。", .vertical, .center, .center),
++            .init("搜索与消息", "从侧栏进「搜索」输入关键词，或进「消息」查看互动通知。", .vertical, .center)
++        ]),
++        ("账号", [
++            .init("扫码登录", "在侧栏顶部选头像，按确认。用抖音扫码并在手机确认，按电视提示完成验证。", .back, .center),
++            .init("添加或切换账号", "从头像按下选「切换账号」。选空位扫码添加，选已有账号直接切换，最多四个。", .down, .center, .vertical, .center),
++            .init("我的主页", "登录后，在侧栏顶部选头像按确认，查看个人主页和收藏等内容。", .vertical, .center),
++            .init("返回上一级", "按左侧带尖括号的返回键。旁边的电视图标键由 Apple TV 系统控制。", .back)
++        ]),
++        ("设置", [
++            .init("自动连播", "设置 → 自动播放下一个视频。左右滑动或点按，确认选定时长。到时播完本条再停。", .vertical, .center),
++            .init("调节弹幕", "设置中向下找到弹幕开关和密度，再选字号和行数。自动行数会跟随密度。", .down, .horizontal, .center),
++            .init("播放偏好与数据", "设置可调清晰度、环境光和启动声音。往下可屏蔽关键词、管理广告和清理缓存。", .down, .center),
++            .init("帮助与关于", "「遥控器帮助」在设置顶部。返回侧栏选「关于」查看应用信息。", .back, .vertical, .center)
++        ])
++    ]
++    private var section: (title: String, rows: [RemoteLesson]) { Self.sections[page] }
++    private var lesson: RemoteLesson { section.rows[row ?? 0] }
++    private var key: GuideKey { lesson.keys[step % lesson.keys.count] }
++
++    var body: some View {
++        ZStack {
++            LinearGradient(colors: [Color(red: 0.04, green: 0.16, blue: 0.22), Color(red: 0.05, green: 0.05, blue: 0.10)],
++                           startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
++            HStack(spacing: 75) {
++                VStack(spacing: 28) {
++                    FrostedRemote(key: key)
++                    Text(key.rawValue).font(.system(size: 31, weight: .bold))
++                        .foregroundStyle(Color.mint)
++                        .accessibilityIdentifier("doutv.guide.key")
++                }
++                .frame(width: 380)
++                VStack(alignment: .leading, spacing: 28) {
++                    HStack {
++                        Text("遥控器帮助").font(.system(size: 48, weight: .bold))
++                        Spacer()
++                        Text("\(page + 1) / \(Self.sections.count)").monospacedDigit()
++                    }
++                    HStack(spacing: 24) {
++                        ForEach(Self.sections.indices, id: \.self) { index in
++                            Text(Self.sections[index].title)
++                                .font(.system(size: 28, weight: .semibold))
++                                .foregroundStyle(index == page ? Color.mint : Color.white.opacity(0.66))
++                                .padding(.bottom, 10)
++                                .overlay(alignment: .bottom) {
++                                    if index == page { Capsule().fill(Color.mint).frame(height: 4) }
++                                }
++                        }
++                    }
++                    ForEach(section.rows.indices, id: \.self) { index in
++                        lessonButton(index)
++                    }
++                    Text("← → 换分类      ↑ ↓ 选操作      确认重播演示      返回设置")
++                        .font(.system(size: 24, weight: .medium))
++                        .foregroundStyle(.white.opacity(0.8))
++                }
++            }.padding(.horizontal, 80)
++        }
++        .foregroundStyle(.white)
++        .defaultFocus($row, 0)
++        .onExitCommand { dismiss() }
++        .task(id: "\(page)-\(row ?? 0)-\(replay)") {
++            step = 0
++            let count = lesson.keys.count
++            guard count > 1 else { return }
++            for next in 1..<count {
++                try? await Task.sleep(for: .milliseconds(1150))
++                guard !Task.isCancelled else { return }
++                step = next
++            }
++        }
++        .accessibilityIdentifier("doutv.guide.page")
++    }
++
++    private func lessonButton(_ index: Int) -> some View {
++        let item = section.rows[index]
++        let selected = row == index
++        return Button {
++            replay &+= 1
++        } label: {
++            VStack(alignment: .leading, spacing: 8) {
++                HStack {
++                    Text(item.name).font(.system(size: 29, weight: .bold))
++                    Spacer()
++                    if selected && item.keys.count > 1 {
++                        Text("第 \(step % item.keys.count + 1) 步 / \(item.keys.count)")
++                            .font(.system(size: 22)).foregroundStyle(Color.mint)
++                    }
++                }
++                Text(item.detail)
++                    .font(.system(size: 25, weight: .medium))
++                    .foregroundStyle(.white.opacity(0.85))
++                    .lineLimit(2).minimumScaleFactor(0.85)
++            }
++            .padding(.horizontal, 30)
++            .frame(maxWidth: .infinity, minHeight: 127, alignment: .leading)
++            .background(.white.opacity(selected ? 0.15 : 0.055), in: RoundedRectangle(cornerRadius: 22))
++        }
++        .buttonStyle(TVFocusedButtonStyle())
++        .focused($row, equals: index)
++        .onMoveCommand { direction in
++            switch direction {
++            case .left: page = (page + Self.sections.count - 1) % Self.sections.count
++            case .right: page = (page + 1) % Self.sections.count
++            case .up: row = max(index - 1, 0)
++            case .down: row = min(index + 1, section.rows.count - 1)
++            @unknown default: return
++            }
++        }
++        .accessibilityIdentifier("doutv.guide.row.\(index)")
++    }
++}
++
++private struct FrostedRemote: View {
++    let key: GuideKey
++    @Environment(\.accessibilityReduceMotion) private var reduceMotion
++    private var centerLit: Bool { key == .center || key == .double || key == .hold }
++    private var shell: RoundedRectangle { RoundedRectangle(cornerRadius: 48, style: .continuous) }
++
++    var body: some View {
++        VStack(spacing: 19) {
++            HStack {
++                Spacer()
++                puck("power", lit: false, size: 41)
++            }.padding(.trailing, 26)
++            pad
++            HStack(spacing: 18) {
++                puck("chevron.backward", lit: key == .back)
++                puck("tv", lit: false)
++            }
++            HStack(spacing: 18) {
++                VStack(spacing: 19) {
++                    puck("playpause.fill", lit: key == .play)
++                    puck("speaker.slash.fill", lit: false)
++                }
++                VStack {
++                    Image(systemName: "plus")
++                    Spacer()
++                    Image(systemName: "minus")
++                }
++                .font(.system(size: 25, weight: .medium))
++                .padding(.vertical, 26)
++                .frame(width: 77, height: 173)
++                .background(.black.opacity(0.48), in: Capsule())
++                .overlay(Capsule().stroke(.white.opacity(0.24)))
++            }
++            Spacer(minLength: 0)
++        }
++        .padding(.vertical, 24)
++        .frame(width: 244, height: 695)
++        .background(.ultraThinMaterial, in: shell)
++        .background(shell.fill(.white.opacity(0.12)))
++        .overlay(shell.strokeBorder(LinearGradient(colors: [.white.opacity(0.85), .white.opacity(0.12), .white.opacity(0.5)],
++                                                   startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 2))
++        .overlay(alignment: .trailing) {
++            Capsule().fill(.white.opacity(0.48)).frame(width: 5, height: 60).offset(x: 4, y: -30)
++        }
++        .shadow(color: .black.opacity(0.35), radius: 30, y: 20)
++        .background(Circle().fill(Color.cyan.opacity(0.4)).frame(width: 315).blur(radius: 70).offset(y: -120))
++        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: key)
++        .accessibilityHidden(true)
++    }
++
++    private var pad: some View {
++        ZStack {
++            Circle().fill(.black.opacity(0.47)).overlay(Circle().stroke(.white.opacity(0.25)))
++            puck(key == .double ? "2.circle" : key == .hold ? "hand.tap.fill" : "", lit: centerLit, size: 130)
++            puck("chevron.up", lit: key == .up || key == .vertical, size: 36).offset(y: -86)
++            puck("chevron.down", lit: key == .down || key == .vertical, size: 36).offset(y: 86)
++            puck("chevron.left", lit: key == .left || key == .horizontal, size: 36).offset(x: -86)
++            puck("chevron.right", lit: key == .right || key == .horizontal, size: 36).offset(x: 86)
++        }.frame(width: 212, height: 212)
++    }
++
++    private func puck(_ symbol: String, lit: Bool, size: CGFloat = 77) -> some View {
++        Circle()
++            .fill(lit ? Color.mint.opacity(0.94) : Color.black.opacity(size == 36 ? 0 : 0.47))
++            .overlay(Circle().stroke(.white.opacity(lit ? 1 : (size == 36 ? 0 : 0.22)), lineWidth: lit ? 3 : 1))
++            .overlay {
++                if !symbol.isEmpty {
++                    Image(systemName: symbol).font(.system(size: min(size * 0.42, 36), weight: .medium))
++                        .foregroundStyle(lit ? Color.black : Color.white)
++                }
++            }
++            .frame(width: size, height: size)
++            .shadow(color: lit ? Color.mint.opacity(0.65) : .clear, radius: 14)
++    }
++}

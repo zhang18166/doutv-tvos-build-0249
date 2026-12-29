@@ -1,14 +1,82 @@
+
     @MainActor
     func testLocalDirectSeek() {
         enterVideo()
+        let progress = app.descendants(matching: .any)["doutv.progress"]
         press(.right)
-        let feedback = app.descendants(matching: .any)["doutv.seek.feedback"]
-        XCTAssertTrue(feedback.waitForExistence(timeout: 3))
-        let message = feedback.label
-        attach("DirectSeek")
-        XCTAssertTrue(message.contains("15 秒"), message)
-        XCTAssertTrue(app.descendants(matching: .any)["doutv.progress"].hasFocus)
+        pause(0.8)
+        XCTAssertFalse(progress.exists)
+        XCTAssertTrue(waitUntilFocused(app.buttons["doutv.playback"], timeout: 3))
+        press(.select)
+        XCTAssertTrue(waitUntilFocused(progress, timeout: 4))
+        press(.left)
+        pause(1)
+        XCTAssertFalse(progress.exists)
+        XCTAssertFalse(app.descendants(matching: .any)["doutv.seek.feedback"].exists)
     }
+
+    @MainActor
+    func testLocalDock() {
+        enterVideo()
+        let video = app.buttons["doutv.playback"]
+        let width = video.frame.width
+        let title = app.staticTexts["doutv.title"]
+        let oldTitle = title.label
+        press(.left)
+        let comments = app.buttons.matching(identifier: "doutv.comment")
+        XCTAssertTrue(waitUntilFocused(comments.firstMatch, timeout: 5))
+        attach("Dock")
+        press(.select)
+        XCTAssertTrue(app.descendants(matching: .any)["doutv.comment.reply.root"].waitForExistence(timeout: 4))
+        pause(0.5)
+        attach("Replies")
+        press(.menu)
+        XCTAssertTrue(waitUntilFocused(comments.firstMatch, timeout: 4))
+        press(.down)
+        XCTAssertTrue(waitUntilFocused(comments.element(boundBy: 1), timeout: 3))
+        press(.left)
+        XCTAssertTrue(waitUntilFocused(video, timeout: 4))
+        XCTAssertLessThan(video.frame.width, width * 0.9)
+        press(.down)
+        pause(0.8)
+        XCTAssertNotEqual(title.label, oldTitle)
+        XCTAssertTrue(app.descendants(matching: .any)["doutv.comments.hint"].exists)
+        attach("DockSwitch")
+        press(.menu)
+        pause(0.6)
+        XCTAssertGreaterThan(video.frame.width, width * 0.95)
+    }
+
+    @MainActor
+    func testLocalGuide() {
+        app.terminate()
+        app.launchEnvironment["DOUTV_UI_START_SECTION"] = "settings"
+        app.launch()
+        let help = app.buttons["doutv.settings.remote-help"]
+        XCTAssertTrue(waitUntilFocused(help, timeout: 8))
+        press(.select)
+        XCTAssertTrue(waitUntilFocused(app.buttons["doutv.guide.row.0"], timeout: 5))
+        press(.right)
+        pause(0.5)
+        attach("RemoteGuide")
+        press(.menu)
+        XCTAssertTrue(waitUntilFocused(help, timeout: 5))
+        let track = app.buttons["doutv.autoplay.track"]
+        for _ in 0..<5 {
+            if track.hasFocus { break }
+            press(.down)
+            pause(0.35)
+        }
+        XCTAssertTrue(waitUntilFocused(track, timeout: 3))
+        press(.right)
+        pause(0.35)
+        XCTAssertTrue((track.value as? String ?? "").contains("31 分钟"))
+        press(.select)
+        pause(0.5)
+        attach("Timer")
+        XCTAssertTrue((track.value as? String ?? "").contains("0:31:00"))
+    }
+
 
     @MainActor
     func testLocalQR() {

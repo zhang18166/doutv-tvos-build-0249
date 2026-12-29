@@ -36,3 +36,32 @@ for case let file as URL in FileManager.default.enumerator(at: base, includingPr
 }
 precondition(count == 8)
 print("Verified eight tvOS icon layers")
+
+
+// Package the same artwork into the standard and wide tvOS Top Shelf slots.
+let heroURL = url.deletingLastPathComponent().appendingPathComponent("Shelf.png")
+let hero = CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithURL(heroURL as CFURL, nil)!, 0, nil)!
+for width in [1920, 2320] {
+    let name = width == 1920 ? "Top Shelf Image" : "Top Shelf Image Wide"
+    for factor in [1, 2] {
+        let w = width * factor, h = 720 * factor
+        let suffix = factor == 1 ? "" : "@2x"
+        let file = base.appendingPathComponent("\(name).imageset/\(name)-\(w)x\(h)\(suffix).png")
+        precondition(FileManager.default.fileExists(atPath: file.path))
+        let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.interpolationQuality = .high
+        let ratio = max(CGFloat(w) / CGFloat(hero.width), CGFloat(h) / CGFloat(hero.height))
+        let size = CGSize(width: CGFloat(hero.width) * ratio, height: CGFloat(hero.height) * ratio)
+        let rect = CGRect(x: (CGFloat(w) - size.width) / 2, y: (CGFloat(h) - size.height) / 2,
+                          width: size.width, height: size.height)
+        context.draw(hero, in: rect)
+        let output = CGImageDestinationCreateWithURL(file as CFURL, UTType.png.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(output, context.makeImage()!, nil)
+        precondition(CGImageDestinationFinalize(output))
+        let check = CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithURL(file as CFURL, nil)!, 0, nil)!
+        precondition(check.width == w && check.height == h)
+        print("Verified", file.lastPathComponent)
+    }
+}

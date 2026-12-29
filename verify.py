@@ -4,7 +4,7 @@ feed=src("TVFeedScreen")
 edge=feed.split('private func handlePlaybackSurfaceMove')[1].split('private func queueHorizontalTap')[0]
 assert 'revealPlaybackControls()' in edge.split('case .right:')[1].split('case .left:')[0]
 assert 'seek(by: ShortsRemoteRouter.seekInterval)' in edge
-assert 'focusEventually(target)' in edge and '.previous' in edge
+assert 'openComments()' in edge and '.previous' in edge
 assert 'ShortsRemoteRouter.seekInterval' in feed
 assert 'seekInterval: Double = 15' in Path("Packages/DouTVCore/Sources/DouTVCore/FocusRouter.swift").read_text()
 root=src('TVRootView')
@@ -34,3 +34,17 @@ assert 'limit: Int = 1' in src('FeedViewModel')
 for key in ['tv.danmaku.rows','tv.danmaku.size']:
     assert key in src('TVSettingsScreen') and key in src('TVDanmakuOverlay')
 print("SMS timing, short controls, typography and prefetch settings wired")
+
+panel=src('TVCommentsPanel')
+settings=src('TVSettingsScreen')
+data=src('FeedViewModel')
+assert "dockVisible ? trailingPanelWidth : 0" in feed and "commentsOwnFocus" in feed
+assert ".task(id: model.current?.id)" in panel and "onVideo()" in panel
+assert "switchCommentSource(to: commentMemoryKey(item.id))" in data
+assert "generation == commentRequestGeneration" in data and "requestedScope == cacheScope" in data
+assert "closeReplyThread()" in panel and "loadReplyThread(reset: false)" in panel
+assert feed.count("dismissAfterSeek()") == 4 and "milliseconds(350)" in feed.split("private func dismissAfterSeek()")[1]
+assert "TVRemoteGuide()" in settings and "FrostedRemote(key: key)" in settings
+assert "Array(1...60) + [90, 120, 150, 180, 240, 300, 360, 420, 480, 540, 0]" in settings
+assert "timedBudget" in data and "stopAfterID" in data and "onPlaybackTick" in src("PlaybackController")
+print('Comment dock, gestures, guide and timer wiring checked')

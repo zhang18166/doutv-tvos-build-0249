@@ -1,7 +1,7 @@
 name: Remote tests
 on:
   push:
-    paths: ['tv.patch','.github/workflows/tests.yml','RemoteTests.txt']
+    paths: ['tv.patch','Shelf.png','.github/workflows/tests.yml','RemoteTests.txt']
     branches: [main]
   workflow_dispatch:
 permissions: {contents: read}
@@ -30,6 +30,7 @@ jobs:
           if test -d /Applications/Xcode_26.3.app; then
             export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
           fi
+          echo '22f509d18ebe5c616ec3dd88b5cb6bb9ee3bccd31f45986804bcdca3b3a28fdf  Shelf.png' | (cd "$out" && shasum -a 256 -c -)
           git apply "$out/tv.patch"
           python3 "$out/verify.py"
           echo 'd5dbf5a36c7e81dc1940ac1b646b7fc982016135ccc0d9dace5719ba76888f0e  Corgi.png' | (cd "$out" && shasum -a 256 -c -)
@@ -38,7 +39,7 @@ jobs:
           xcrun simctl boot "$sim"
           xcrun simctl bootstatus "$sim" &
           rc=0
-          xcodebuild test -project DouTV.xcodeproj -scheme DouTV -configuration Debug -destination "platform=tvOS Simulator,id=$sim" -parallel-testing-enabled NO -only-testing:DouTVUITests/DouTVUITests/testLocalQR -only-testing:DouTVUITests/DouTVUITests/testLocalCollect -only-testing:DouTVUITests/DouTVUITests/testLocalLike -only-testing:DouTVUITests/DouTVUITests/testVideoSelectFocusesProgressWithoutChangingPlayback -resultBundlePath "$tmp/Tests.xcresult" 2>&1 | grep -E "error:|Test Case|XCTAssert|^Test Suite|^Testing|t =|FAILED|SUCCEEDED" || rc=$?
+          xcodebuild test -project DouTV.xcodeproj -scheme DouTV -configuration Debug -destination "platform=tvOS Simulator,id=$sim" -parallel-testing-enabled NO -only-testing:DouTVUITests/DouTVUITests/testLocalGuide -only-testing:DouTVUITests/DouTVUITests/testLocalDock -only-testing:DouTVUITests/DouTVUITests/testLocalDirectSeek -only-testing:DouTVUITests/DouTVUITests/testLocalQR -only-testing:DouTVUITests/DouTVUITests/testLocalSlots -only-testing:DouTVUITests/DouTVUITests/testLocalCollect -only-testing:DouTVUITests/DouTVUITests/testLocalLike -only-testing:DouTVUITests/DouTVUITests/testVideoSelectFocusesProgressWithoutChangingPlayback -resultBundlePath "$tmp/Tests.xcresult" 2>&1 | grep -E "error:|Test Case|XCTAssert|^Test Suite|^Testing|t =|FAILED|SUCCEEDED" || rc=$?
           xcrun xcresulttool get test-results summary --path "$tmp/Tests.xcresult"
 
           xcrun xcresulttool export attachments --path "$tmp/Tests.xcresult" --output-path "$out/previews"
