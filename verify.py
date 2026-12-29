@@ -1,0 +1,17 @@
+from pathlib import Path
+def src(n):return Path("DouTV/"+n+".swift").read_text()
+feed=src("TVFeedScreen")
+edge=feed.split('private func handlePlaybackSurfaceMove')[1].split('private func queueHorizontalTap')[0]
+assert 'revealPlaybackControls()' in edge.split('case .right:')[1].split('case .left:')[0]
+assert 'queueHorizontalTap(direction: .next)' in edge
+assert 'focusEventually(target)' in edge and '.previous' in edge
+assert 'ShortsRemoteRouter.seekInterval' in feed
+assert 'seekInterval: Double = 15' in Path("Packages/DouTVCore/Sources/DouTVCore/FocusRouter.swift").read_text()
+root=src('TVRootView')
+assert 'loginPresented = true' in root.split('private var profileNavigationButton:')[1].split('} label:')[0]
+assert 'ForEach(1...4' in root and 'household.activate(slot)' in root
+assert 'pollTask?.cancel()' not in src('DouyinLoginCoordinator').split('private func completeLogin')[1].split('private func fetchTicketCertificate')[0]
+assert 'HTTPCookieStorage.shared' not in src('DouyinClient')
+assert 'kSecAttrAccessibleWhenUnlockedThisDeviceOnly' in src('DouyinClient')
+assert 'old.client.sessionCookies.vault.retired = true' in src('DouTVApp')
+print('Static checks passed for TV controls, login routing and local account slots')

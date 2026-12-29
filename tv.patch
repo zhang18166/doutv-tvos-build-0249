@@ -1,0 +1,658 @@
+diff --git a/DouTV.xcodeproj/project.pbxproj b/DouTV.xcodeproj/project.pbxproj
+index c8c419e..8f45c06 100644
+--- a/DouTV.xcodeproj/project.pbxproj
++++ b/DouTV.xcodeproj/project.pbxproj
+@@ -544,5 +544,5 @@
+ 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+ 				COPY_PHASE_STRIP = NO;
+-				CURRENT_PROJECT_VERSION = 51;
++				CURRENT_PROJECT_VERSION = 52;
+ 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+ 				DEVELOPMENT_TEAM = "";
+@@ -557,5 +557,5 @@
+ 				GCC_WARN_UNUSED_FUNCTION = YES;
+ 				GCC_WARN_UNUSED_VARIABLE = YES;
+-				MARKETING_VERSION = 0.2.49;
++				MARKETING_VERSION = 0.2.50;
+ 				MTL_ENABLE_DEBUG_INFO = NO;
+ 				MTL_FAST_MATH = YES;
+@@ -689,5 +689,5 @@
+ 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+ 				COPY_PHASE_STRIP = NO;
+-				CURRENT_PROJECT_VERSION = 51;
++				CURRENT_PROJECT_VERSION = 52;
+ 				DEBUG_INFORMATION_FORMAT = dwarf;
+ 				DEVELOPMENT_TEAM = "";
+@@ -708,5 +708,5 @@
+ 				GCC_WARN_UNUSED_FUNCTION = YES;
+ 				GCC_WARN_UNUSED_VARIABLE = YES;
+-				MARKETING_VERSION = 0.2.49;
++				MARKETING_VERSION = 0.2.50;
+ 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+ 				MTL_FAST_MATH = YES;
+diff --git a/DouTV/DouTVApp.swift b/DouTV/DouTVApp.swift
+index cff8c30..7e4bfad 100644
+--- a/DouTV/DouTVApp.swift
++++ b/DouTV/DouTVApp.swift
+@@ -5,5 +5,6 @@ import SwiftUI
+ struct DouTVApp: App {
+     @Environment(\.scenePhase) private var scenePhase
+-    @StateObject private var model = FeedViewModel()
++    @StateObject private var household = TVHousehold()
++    private var model: FeedViewModel { household.model }
+ 
+     init() {
+@@ -21,4 +22,6 @@ struct DouTVApp: App {
+         WindowGroup {
+             TVAppRootView(model: model)
++                .environmentObject(household)
++                .id(ObjectIdentifier(model))
+                 .preferredColorScheme(.dark)
+         }
+@@ -35,2 +38,22 @@ struct DouTVApp: App {
+     }
+ }
++
++@MainActor
++final class TVHousehold: ObservableObject {
++    @Published private(set) var model = FeedViewModel()
++    var promptOnOpen = false
++    func activate(_ slot: Int) {
++        guard (1...4).contains(slot), slot != TVSlotVault.current else { return }
++        let old = model
++        old.pauseForInactivity()
++        old.setFeedPresentationActive(false)
++        old.login.cancel()
++        old.client.sessionCookies.retired = true
++        old.client.sessionCookies.vault.retired = true
++        URLCache.shared.removeAllCachedResponses()
++        UserDefaults.standard.set(slot, forKey: TVSlotVault.selection)
++        let next = FeedViewModel()
++        promptOnOpen = !next.isLoggedIn
++        model = next
++    }
++}
+diff --git a/DouTV/DouyinClient.swift b/DouTV/DouyinClient.swift
+index 13ba183..9f84cd0 100644
+--- a/DouTV/DouyinClient.swift
++++ b/DouTV/DouyinClient.swift
+@@ -1,3 +1,4 @@
+ import CryptoKit
++import Security
+ import DouTVCore
+ import Foundation
+@@ -350,5 +351,5 @@ final class DouyinClient: ObservableObject {
+     private var refreshIndex = 1
+     private let session: URLSession
+-    private let cookieStorage = HTTPCookieStorage.shared
++    private let cookieStorage = URLSessionConfiguration.ephemeral.httpCookieStorage!
+     private let scriptEngine = DouyinJavaScriptEngine()
+     let sessionCookies: DouyinCookieStore
+@@ -371,6 +372,6 @@ final class DouyinClient: ObservableObject {
+             configuration.timeoutIntervalForResource = 30
+             configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+-            configuration.httpCookieStorage = .shared
+-            configuration.httpShouldSetCookies = true
++            configuration.httpCookieStorage = cookieStorage
++            configuration.httpShouldSetCookies = false
+             configuration.httpMaximumConnectionsPerHost = 6
+             configuration.waitsForConnectivity = false
+@@ -1680,5 +1681,5 @@ final class DouyinClient: ObservableObject {
+     private func expireLoginSession() {
+         sessionCookies.clear()
+-        DouyinNativeTicket.clear()
++        sessionCookies.nativeTicket.clear()
+         refreshAuthState()
+     }
+@@ -2520,5 +2521,5 @@ final class DouyinClient: ObservableObject {
+             throw DouyinClientError.actionDenied("直播发言不能为空")
+         }
+-        guard let ticketHeaders = DouyinNativeTicket.headers(path: "/webcast/room/chat/") else {
++        guard let ticketHeaders = sessionCookies.nativeTicket.headers(path: "/webcast/room/chat/") else {
+             refreshAuthState()
+             throw DouyinClientError.actionDenied("登录票据尚未就绪，请重新登录")
+@@ -2772,5 +2773,5 @@ final class DouyinClient: ObservableObject {
+             if protectedRead,
+                !authorPostsRequest,
+-               let ticket = DouyinNativeTicket.headers(path: url.path) {
++               let ticket = sessionCookies.nativeTicket.headers(path: url.path) {
+                 extraHeaders.merge(ticket, uniquingKeysWith: { _, new in new })
+             }
+@@ -3184,5 +3185,5 @@ final class DouyinClient: ObservableObject {
+         referer: String
+     ) async throws -> (Data, Int) {
+-        guard let ticketHeaders = DouyinNativeTicket.headers(path: path) else {
++        guard let ticketHeaders = sessionCookies.nativeTicket.headers(path: path) else {
+             refreshAuthState()
+             throw DouyinClientError.actionDenied("登录票据尚未就绪，请重新登录")
+@@ -3456,4 +3457,8 @@ final class DouyinClient: ObservableObject {
+ 
+ final class DouyinCookieStore {
++    let vault: TVSlotVault
++    @MainActor lazy var nativeTicket = DouyinNativeTicket(vault: vault)
++    var retired = false
++
+     private static let storageKey = "doutv.session.cookies.v1"
+     private let defaults: UserDefaults
+@@ -3462,5 +3467,15 @@ final class DouyinCookieStore {
+     init(defaults: UserDefaults = .standard) {
+         self.defaults = defaults
+-        values = defaults.dictionary(forKey: Self.storageKey) as? [String: String] ?? [:]
++        let box = TVSlotVault()
++        vault = box
++        values = box.data(forKey: Self.storageKey).flatMap {
++            try? JSONDecoder().decode([String:String].self, from: $0)
++        } ?? [:]
++        if box.slot == 1, values.isEmpty,
++           let legacy = defaults.dictionary(forKey: Self.storageKey) as? [String:String] {
++            values = legacy
++            save()
++            if !box.failed { defaults.removeObject(forKey: Self.storageKey) }
++        }
+     }
+ 
+@@ -3522,6 +3537,8 @@ final class DouyinCookieStore {
+ 
+     func clear() {
++        guard !retired else { return }
+         values = [:]
+-        defaults.removeObject(forKey: Self.storageKey)
++        vault.removeObject(forKey: Self.storageKey)
++        if vault.slot == 1 { defaults.removeObject(forKey: Self.storageKey) }
+     }
+ 
+@@ -3579,5 +3596,6 @@ final class DouyinCookieStore {
+ 
+     private func save() {
+-        defaults.set(values, forKey: Self.storageKey)
++        guard !retired, let data = try? JSONEncoder().encode(values) else { return }
++        vault.set(data, forKey: Self.storageKey)
+     }
+ }
+@@ -4749,2 +4767,45 @@ struct FlexID: Decodable {
+     }
+ }
++
++/// Separate, device-only credential namespace for each local user.
++final class TVSlotVault {
++    static let selection = "tv.current.slot"
++    static var current: Int { min(4, max(1, UserDefaults.standard.integer(forKey: selection))) }
++    let slot = TVSlotVault.current
++    var failed = false
++    var retired = false
++    private func query(_ key: String) -> [String:Any] {
++        [kSecClass as String:kSecClassGenericPassword,
++         kSecAttrService as String:"app.doutv.client.local.v2",
++         kSecAttrAccount as String:"\(slot).\(key)"]
++    }
++    func data(forKey key: String) -> Data? {
++        var q = query(key)
++        q[kSecReturnData as String] = true
++        var item: CFTypeRef?
++        let status = SecItemCopyMatching(q as CFDictionary, &item)
++        if status != errSecSuccess && status != errSecItemNotFound { failed = true }
++        return item as? Data
++    }
++    func string(forKey key: String) -> String? {
++        data(forKey: key).flatMap { String(data: $0, encoding: .utf8) }
++    }
++    func set(_ value: String, forKey key: String) { set(Data(value.utf8), forKey:key) }
++    func set(_ value: Data, forKey key: String) {
++        guard !retired else { return }
++        var q = query(key)
++        let fields = [kSecValueData as String:value]
++        var result = SecItemUpdate(q as CFDictionary, fields as CFDictionary)
++        if result == errSecItemNotFound {
++            q[kSecValueData as String] = value
++            q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
++            result = SecItemAdd(q as CFDictionary, nil)
++        }
++        if result != errSecSuccess { failed = true }
++    }
++    func removeObject(forKey key: String) {
++        guard !retired else { return }
++        let status = SecItemDelete(query(key) as CFDictionary)
++        if status != errSecSuccess && status != errSecItemNotFound { failed = true }
++    }
++}
+diff --git a/DouTV/DouyinLoginCoordinator.swift b/DouTV/DouyinLoginCoordinator.swift
+index cedff37..23a1211 100644
+--- a/DouTV/DouyinLoginCoordinator.swift
++++ b/DouTV/DouyinLoginCoordinator.swift
+@@ -73,5 +73,5 @@ final class DouyinLoginCoordinator: ObservableObject {
+ 
+         cookies.clear()
+-        DouyinNativeTicket.clear()
++        cookies.nativeTicket.clear()
+         client.refreshAuthState()
+         if usesFixture {
+@@ -92,5 +92,5 @@ final class DouyinLoginCoordinator: ObservableObject {
+         startSession()
+         await bootstrap()
+-        DouyinNativeTicket.prepareLogin(cookies: cookies)
++        cookies.nativeTicket.prepareLogin(cookies: cookies)
+         await prepareStrategy()
+         await fetchQRCode()
+@@ -171,5 +171,5 @@ final class DouyinLoginCoordinator: ObservableObject {
+         pollTask = nil
+         cookies.clear()
+-        DouyinNativeTicket.clear()
++        cookies.nativeTicket.clear()
+         client.refreshAuthState()
+         phase = .idle
+@@ -344,8 +344,9 @@ final class DouyinLoginCoordinator: ObservableObject {
+             qr = String(qr[marker.upperBound...])
+         }
+-        guard let image = Data(base64Encoded: qr) else {
++        guard let image = Data(base64Encoded: qr, options: .ignoreUnknownCharacters), !image.isEmpty else {
+             phase = .failed("二维码数据无法解析")
+             return
+         }
++        guard !Task.isCancelled else { return }
+         currentToken = token
+         qrImageData = image
+@@ -356,5 +357,4 @@ final class DouyinLoginCoordinator: ObservableObject {
+ 
+     private func startPolling(token: String) {
+-        pollTask?.cancel()
+         pollTask = Task { @MainActor [weak self] in
+             guard let self else { return }
+@@ -380,4 +380,5 @@ final class DouyinLoginCoordinator: ObservableObject {
+                 }
+                 misses = 0
++                guard !Task.isCancelled else { return }
+                 if self.loggedIn || result.redirect != nil {
+                     await self.completeLogin(redirect: result.redirect ?? "")
+@@ -489,5 +490,8 @@ final class DouyinLoginCoordinator: ObservableObject {
+ 
+     private func completeLogin(redirect: String) async {
+-        pollTask?.cancel()
++        // This method runs inside the polling task. Let its redirect requests finish.
++        guard !Task.isCancelled else { return }
++        busy = true
++        defer { busy = false }
+         pollTask = nil
+         var url = redirect.isEmpty
+@@ -495,5 +499,5 @@ final class DouyinLoginCoordinator: ObservableObject {
+             : URL(string: redirect, relativeTo: URL(string: DouyinPassport.host))!
+         for _ in 0..<6 {
+-            guard url.host?.hasSuffix("douyin.com") == true else { break }
++            guard url.scheme == "https", let host = url.host, host == "douyin.com" || host.hasSuffix(".douyin.com") else { break }
+             let response = await send(
+                 method: "GET",
+@@ -524,8 +528,9 @@ final class DouyinLoginCoordinator: ObservableObject {
+             followRedirect: true
+         )
+-        if !DouyinNativeTicket.hasTicket {
++        if !cookies.nativeTicket.hasTicket {
+             await fetchTicketCertificate()
+         }
+         client.refreshAuthState()
++        guard !Task.isCancelled else { return }
+         if loggedIn {
+             phase = .done
+@@ -693,6 +698,7 @@ final class DouyinLoginCoordinator: ObservableObject {
+                 return LoginResponse(status: -2, text: "", location: nil)
+             }
++            guard !Task.isCancelled else { return LoginResponse(status: -1, text: "", location: nil) }
+             cookies.merge(http)
+-            DouyinNativeTicket.capture(http, cookies: cookies)
++            cookies.nativeTicket.capture(http, cookies: cookies)
+             client.refreshAuthState()
+             return LoginResponse(
+diff --git a/DouTV/DouyinSession.swift b/DouTV/DouyinSession.swift
+index 9521e4b..2e11304 100644
+--- a/DouTV/DouyinSession.swift
++++ b/DouTV/DouyinSession.swift
+@@ -3,7 +3,21 @@ import Foundation
+ 
+ @MainActor
+-enum DouyinNativeTicket {
+-    private static let keyTag = "doutv.native.ec.v1"
+-    private static let ticketTag = "doutv.native.ticket.v1"
++final class DouyinNativeTicket {
++    let vault: TVSlotVault
++    init(vault: TVSlotVault) {
++        self.vault = vault
++        guard vault.slot == 1, !vault.retired else { return }
++        let old = UserDefaults.standard
++        if let key = old.string(forKey: keyTag), vault.data(forKey:keyTag) == nil {
++            vault.set(key, forKey:keyTag)
++            if !vault.failed { old.removeObject(forKey:keyTag) }
++        }
++        if let value = old.data(forKey:ticketTag), vault.data(forKey:ticketTag) == nil {
++            vault.set(value, forKey:ticketTag)
++            if !vault.failed { old.removeObject(forKey:ticketTag) }
++        }
++    }
++    private let keyTag = "doutv.native.ec.v1"
++    private let ticketTag = "doutv.native.ticket.v1"
+ 
+     struct Ticket: Codable {
+@@ -12,9 +26,9 @@ enum DouyinNativeTicket {
+     }
+ 
+-    private static var cachedKey: P256.Signing.PrivateKey?
++    private var cachedKey: P256.Signing.PrivateKey?
+ 
+-    static func key() -> P256.Signing.PrivateKey? {
++    func key() -> P256.Signing.PrivateKey? {
+         if let cachedKey { return cachedKey }
+-        if let encoded = UserDefaults.standard.string(forKey: keyTag),
++        if let encoded = vault.string(forKey: keyTag),
+            let data = Data(base64Encoded: encoded),
+            let key = try? P256.Signing.PrivateKey(derRepresentation: data) {
+@@ -23,14 +37,14 @@ enum DouyinNativeTicket {
+         }
+         let key = P256.Signing.PrivateKey()
+-        UserDefaults.standard.set(key.derRepresentation.base64EncodedString(), forKey: keyTag)
++        vault.set(key.derRepresentation.base64EncodedString(), forKey: keyTag)
+         cachedKey = key
+         return key
+     }
+ 
+-    static var publicPoint: String {
++    var publicPoint: String {
+         key()?.publicKey.x963Representation.base64EncodedString() ?? ""
+     }
+ 
+-    static func prepareLogin(cookies: DouyinCookieStore) {
++    func prepareLogin(cookies: DouyinCookieStore) {
+         let data: [String: Any] = [
+             "bd-ticket-guard-version": 2,
+@@ -50,5 +64,5 @@ enum DouyinNativeTicket {
+     }
+ 
+-    static func capture(_ response: HTTPURLResponse, cookies: DouyinCookieStore) {
++    func capture(_ response: HTTPURLResponse, cookies: DouyinCookieStore) {
+         var raw = response.value(forHTTPHeaderField: "bd-ticket-guard-server-data")
+         if raw?.isEmpty != false {
+@@ -59,20 +73,20 @@ enum DouyinNativeTicket {
+     }
+ 
+-    static func clear() {
+-        UserDefaults.standard.removeObject(forKey: keyTag)
+-        UserDefaults.standard.removeObject(forKey: ticketTag)
++    func clear() {
++        vault.removeObject(forKey: keyTag)
++        vault.removeObject(forKey: ticketTag)
+         cachedKey = nil
+     }
+ 
+-    static var saved: Ticket? {
+-        guard let data = UserDefaults.standard.data(forKey: ticketTag) else { return nil }
++    var saved: Ticket? {
++        guard let data = vault.data(forKey: ticketTag) else { return nil }
+         return try? JSONDecoder().decode(Ticket.self, from: data)
+     }
+ 
+-    static var hasTicket: Bool {
++    var hasTicket: Bool {
+         saved != nil
+     }
+ 
+-    static func headers(path: String, now: Int = Int(Date().timeIntervalSince1970)) -> [String: String]? {
++    func headers(path: String, now: Int = Int(Date().timeIntervalSince1970)) -> [String: String]? {
+         guard let ticket = saved, let key = key() else { return nil }
+         let payload = "ticket=\(ticket.ticket)&path=\(path)&timestamp=\(now)"
+@@ -93,5 +107,5 @@ enum DouyinNativeTicket {
+     }
+ 
+-    private static func parse(_ raw: String) -> (ticket: String, tsSign: String)? {
++    private func parse(_ raw: String) -> (ticket: String, tsSign: String)? {
+         let decoded = raw.replacingOccurrences(of: "+", with: "%2B").removingPercentEncoding ?? raw
+         let normalized = decoded.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+@@ -107,7 +121,7 @@ enum DouyinNativeTicket {
+     }
+ 
+-    private static func save(_ ticket: Ticket) {
++    private func save(_ ticket: Ticket) {
+         guard let data = try? JSONEncoder().encode(ticket) else { return }
+-        UserDefaults.standard.set(data, forKey: ticketTag)
++        vault.set(data, forKey: ticketTag)
+     }
+ }
+diff --git a/DouTV/DouyinWebKitCrawler.swift b/DouTV/DouyinWebKitCrawler.swift
+index 5b742ec..0e1c6a2 100644
+--- a/DouTV/DouyinWebKitCrawler.swift
++++ b/DouTV/DouyinWebKitCrawler.swift
+@@ -43,4 +43,6 @@ final class DouyinWebKitCrawler {
+     static let shared = DouyinWebKitCrawler()
+ 
++    private weak var previousJar: DouyinCookieStore?
++    private var previousScope: String?
+     private var webViewObject: AnyObject?
+     private var webView: UIView?
+@@ -108,4 +110,11 @@ final class DouyinWebKitCrawler {
+         await acquireReadLease()
+         defer { releaseReadLease() }
++        guard !cookies.retired else { throw CancellationError() }
++        if previousJar !== cookies || previousScope != cookies.accountCacheScope {
++            releaseCachedPage()
++            await clearBrowserCookies()
++            previousJar = cookies
++            previousScope = cookies.accountCacheScope
++        }
+         try Task.checkCancellation()
+         do {
+diff --git a/DouTV/TVFeedScreen.swift b/DouTV/TVFeedScreen.swift
+index 304fc5c..271536b 100644
+--- a/DouTV/TVFeedScreen.swift
++++ b/DouTV/TVFeedScreen.swift
+@@ -1445,7 +1445,7 @@ struct TVFeedScreen: View {
+     private var playbackAccessibilityHint: String {
+         if presentationMode == .authorPlayback {
+-            return "上下只切换该作者的作品，左右移动到右侧操作按钮；按选择键打开进度条，进度条上左右快退快进，菜单键先返回视频，再次按下返回作者详情"
++            return "上下只切换该作者的作品，右键快进15秒，左键进入操作栏；按选择键打开进度条，进度条上左右快退快进，菜单键先返回视频，再次按下返回作者详情"
+         }
+-        return "上下切换视频，右键进入右侧操作按钮；按选择键打开进度条，进度条上左右快退快进、上下切换到右侧操作按钮，点按播放暂停键切换播放，快速双击刷新当前视频流，菜单键打开导航"
++        return "上下切换视频，右键快进15秒，左键进入操作栏；按选择键打开进度条，进度条上左右快退快进、上下切换到右侧操作按钮，点按播放暂停键切换播放，快速双击刷新当前视频流，菜单键打开导航"
+     }
+ 
+@@ -2177,21 +2177,12 @@ struct TVFeedScreen: View {
+         case .down:
+             advanceShort(.next)
+-        case .left, .right:
+-            let routeDirection: TVMoveDirection = direction == .left
+-                ? .left
+-                : .right
+-            guard let target = ShortsVideoFocusRouter.destination(
+-                for: routeDirection,
+-                scope: presentationMode == .authorPlayback
+-                    ? .authorOnly
+-                    : .standard,
+-                lastActionRailTarget: lastActionRailTarget
+-            ) else {
+-                return
+-            }
+-            if isActionRailTarget(target) {
+-                lastActionRailTarget = target
+-            }
++        case .right:
++            guard model.current != nil, !sidePanelVisible, !navigationVisible, !showLogin else { return }
++            revealPlaybackControls()
++            queueHorizontalTap(direction: .next)
++        case .left:
++            let target = lastActionRailTarget ?? .author
+             focused = target
++            focusEventually(target)
+         @unknown default:
+             focused = .playback
+diff --git a/DouTV/TVLoginView.swift b/DouTV/TVLoginView.swift
+index 276ff3f..f875901 100644
+--- a/DouTV/TVLoginView.swift
++++ b/DouTV/TVLoginView.swift
+@@ -26,5 +26,5 @@ struct TVLoginView: View {
+         .defaultFocus($focused, .refresh)
+         .task {
+-            if login.phase == .idle {
++            if login.phase == .idle || (login.phase == .done && !login.loggedIn) {
+                 await login.start()
+             }
+@@ -55,4 +55,5 @@ struct TVLoginView: View {
+         .onDisappear {
+             completionTask?.cancel()
++            login.cancel()
+         }
+     }
+@@ -134,4 +135,5 @@ struct TVLoginView: View {
+                 }
+                 .buttonStyle(TVLoginCapsuleStyle())
++                .disabled(login.busy)
+                 .focused($focused, equals: .refresh)
+                 .accessibilityIdentifier("doutv.login.refresh")
+@@ -245,6 +247,6 @@ struct TVLoginView: View {
+         guard completionTask == nil else { return }
+         completionTask = Task { @MainActor in
+-            await model.loadAccountProfile()
+-            try? await Task.sleep(for: .seconds(3))
++            Task { await model.loadAccountProfile() }
++            try? await Task.sleep(for: .milliseconds(1300))
+             guard !Task.isCancelled, login.phase == .done else { return }
+             dismiss()
+diff --git a/DouTV/TVRootView.swift b/DouTV/TVRootView.swift
+index 1f68dbd..b5b01a6 100644
+--- a/DouTV/TVRootView.swift
++++ b/DouTV/TVRootView.swift
+@@ -43,4 +43,8 @@ struct TVRootView: View {
+     @Namespace private var rootFocusScope
+     @State private var selection: TVRootSection = .recommended
++    @EnvironmentObject private var household: TVHousehold
++    @State private var loginPresented = false
++    @State private var slotsPresented = false
++    @State private var pendingSlot: Int?
+     @State private var navigationVisible = false
+     @State private var suppressNavigationReopen = false
+@@ -50,4 +54,5 @@ struct TVRootView: View {
+     private enum TVNavigationFocus: Hashable {
+         case profile
++        case accounts
+         case section(TVRootSection)
+         case settings
+@@ -95,4 +100,40 @@ struct TVRootView: View {
+         }
+         .focusScope(rootFocusScope)
++        .fullScreenCover(isPresented: $loginPresented, onDismiss: {
++            Task { await model.reloadAfterLoginIfNeeded() }
++        }) {
++            TVLoginView(model: model, login: model.login)
++        }
++        .fullScreenCover(isPresented: $slotsPresented, onDismiss: {
++            guard let slot = pendingSlot else { return }
++            pendingSlot = nil
++            closeNavigation()
++            if slot != TVSlotVault.current {
++                household.activate(slot)
++            } else if !model.isLoggedIn {
++                loginPresented = true
++            } else {
++                select(.profile)
++            }
++        }) {
++            accountChooser
++        }
++        .onAppear {
++            if household.promptOnOpen {
++                household.promptOnOpen = false
++                loginPresented = true
++            }
++        }
++        .onChange(of: model.accountProfile?.name, initial: true) { _, name in
++            guard model.isLoggedIn, let name, !name.isEmpty else { return }
++            UserDefaults.standard.set(name, forKey: "tv.slot.label.\(model.client.sessionCookies.vault.slot)")
++        }
++        .onChange(of: model.isLoggedIn, initial: true) { _, active in
++            if !active {
++                UserDefaults.standard.removeObject(forKey: "tv.slot.label.\(model.client.sessionCookies.vault.slot)")
++            } else if UserDefaults.standard.string(forKey: "tv.slot.label.\(model.client.sessionCookies.vault.slot)") == nil {
++                UserDefaults.standard.set("已登录", forKey: "tv.slot.label.\(model.client.sessionCookies.vault.slot)")
++            }
++        }
+         .onChange(of: focusResetToken) { _, _ in
+             Task { @MainActor in
+@@ -194,4 +235,17 @@ struct TVRootView: View {
+                 VStack(alignment: .leading, spacing: 0) {
+                     profileNavigationButton
++                    Button {
++                        slotsPresented = true
++                    } label: {
++                        HStack(spacing: 16) {
++                            sidebarIcon("person.2.circle.fill")
++                            Text("切换账号").font(.system(size: TVDesign.bodySize, weight: .semibold))
++                            Spacer(minLength: 0)
++                        }.frame(minHeight: TVDesign.sidebarRowHeight)
++                    }
++                    .buttonStyle(TVSidebarButtonStyle(isSelected: false))
++                    .focusEffectDisabled()
++                    .focused($navigationFocus, equals: .accounts)
++                    .accessibilityIdentifier("doutv.sidebar.accounts")
+ 
+                     Color.clear.frame(height: 24)
+@@ -242,5 +296,5 @@ struct TVRootView: View {
+                 }
+                 .focusSection()
+-                .defaultFocus($navigationFocus, navigationFocusTarget(for: selection))
++                .defaultFocus($navigationFocus, model.isLoggedIn ? navigationFocusTarget(for: selection) : .profile)
+                 .onChange(of: navigationFocus) { _, target in
+                     if let target {
+@@ -282,7 +336,45 @@ struct TVRootView: View {
+     }
+ 
++    private var accountChooser: some View {
++        TVModalScaffold(width: 820) {
++            VStack(spacing: 26) {
++                Text("切换账号").font(.system(size: 40, weight: .bold))
++                Text("选空位扫码添加，选已登录账号直接切换")
++                    .font(.system(size: 25))
++                ForEach(1...4, id: \.self) { slot in
++                    let current = slot == TVSlotVault.current
++                    let name = UserDefaults.standard.string(forKey: "tv.slot.label.\(slot)")
++                    Button {
++                        pendingSlot = slot
++                        slotsPresented = false
++                    } label: {
++                        HStack {
++                            Text("账号 \(slot)").bold()
++                            Text(name ?? "扫码登录").lineLimit(1)
++                            Spacer()
++                            if current { Label("当前", systemImage: "checkmark.circle.fill") }
++                        }
++                        .frame(width: 560, height: 52)
++                    }
++                    .accessibilityIdentifier("doutv.slot.\(slot)")
++                }
++                Text(model.client.sessionCookies.vault.failed
++                     ? "本机钥匙串不可用，请暂勿切换账号"
++                     : "电视上的使用者均可切换账号。退出登录只清除当前账号。")
++                    .font(.system(size: 21))
++                    .foregroundStyle(.secondary)
++            }
++        }
++        .onExitCommand { slotsPresented = false }
++    }
++
+     private var profileNavigationButton: some View {
+         Button {
+-            select(.profile)
++            if model.isLoggedIn {
++                select(.profile)
++            } else {
++                closeNavigation()
++                loginPresented = true
++            }
+         } label: {
+             HStack(spacing: 14) {
+@@ -340,5 +432,5 @@ struct TVRootView: View {
+     private var accountTitle: String {
+         if !model.isLoggedIn {
+-            return "登录抖音"
++            return "扫码登录"
+         }
+         if let name = model.accountProfile?.name, !name.isEmpty {
+@@ -441,5 +533,5 @@ struct TVRootView: View {
+         Task { @MainActor in
+             try? await Task.sleep(for: .milliseconds(80))
+-            navigationFocus = lastNavigationFocus ?? navigationFocusTarget(for: selection)
++            navigationFocus = model.isLoggedIn ? (lastNavigationFocus ?? navigationFocusTarget(for: selection)) : .profile
+             resetFocus(in: rootFocusScope)
+         }

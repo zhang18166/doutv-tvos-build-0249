@@ -1,0 +1,38 @@
+import AppKit
+import ImageIO
+import UniformTypeIdentifiers
+
+let url = URL(fileURLWithPath: CommandLine.arguments[1])
+let base = URL(fileURLWithPath: CommandLine.arguments[2])
+let source = CGImageSourceCreateImageAtURL(url as CFURL, nil)!
+let dog = CGImageSourceCreateImageAtIndex(source,0,nil)!
+var count = 0
+for case let file as URL in FileManager.default.enumerator(at: base, includingPropertiesForKeys:nil)! {
+    guard file.pathExtension == "png", file.path.contains(".imagestack/") else { continue }
+    let original = CGImageSourceCreateImageAtIndex(CGImageSourceCreateImageAtURL(file as CFURL,nil)!,0,nil)!
+    let w = original.width, h = original.height
+    let back = file.lastPathComponent.hasPrefix("Back")
+    let space = CGColorSpace(name: CGColorSpace.sRGB)!
+    let alpha: CGImageAlphaInfo = back ? .noneSkipLast : .premultipliedLast
+    let ctx = CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:0,space:space,bitmapInfo:alpha.rawValue)!
+    let frame = CGRect(x:0,y:0,width:w,height:h)
+    ctx.interpolationQuality = .high
+    if back {
+        ctx.draw(dog,in:frame)
+    } else {
+        ctx.clear(frame)
+        ctx.scaleBy(x: CGFloat(w),y: CGFloat(h))
+        ctx.setFillColor(CGColor(srgbRed:1,green:1,blue:0.94,alpha:0.85))
+        for point in [CGPoint(x:0.21,y:0.59),CGPoint(x:0.83,y:0.48)] {
+            ctx.fillEllipse(in:CGRect(x:point.x,y:point.y,width:0.008,height:0.0133))
+        }
+    }
+    let buffer = NSMutableData()
+    let out = CGImageDestinationCreateWithData(buffer, UTType.png.identifier as CFString,1,nil)!
+    CGImageDestinationAddImage(out,ctx.makeImage()!,nil)
+    precondition(CGImageDestinationFinalize(out))
+    try (buffer as Data).write(to:file,options:.atomic)
+    count += 1
+}
+precondition(count == 8)
+print("Verified eight tvOS icon layers")

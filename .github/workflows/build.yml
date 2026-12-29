@@ -3,12 +3,15 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-permissions: {}
+permissions: {contents: read}
 jobs:
   unsigned:
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Compile pinned GPL-3.0 DouTV sources for Apple TV
         shell: bash
         run: |
@@ -26,6 +29,10 @@ jobs:
           if test -d /Applications/Xcode_26.3.app; then
             export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
           fi
+          git apply "$out/tv.patch"
+          python3 "$out/verify.py"
+          echo 'd5dbf5a36c7e81dc1940ac1b646b7fc982016135ccc0d9dace5719ba76888f0e  Corgi.png' | (cd "$out" && shasum -a 256 -c -)
+          xcrun swift "$out/Icon.swift" "$out/Corgi.png" "DouTV/Assets.xcassets/App Icon & Top Shelf Image.brandassets"
           xcodebuild -version
           xcrun --sdk appletvos --show-sdk-version
           grep -q a20561cd3a150d98f216fe5955d57c2499f7eab8 DouTV.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
@@ -33,20 +40,22 @@ jobs:
           app="$tmp/Derived/Build/Products/Release-appletvos/DouTV.app"
           test -x "$app/DouTV"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = app.doutv.client
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = 0.2.49
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = 0.2.50
           xcrun lipo "$app/DouTV" -verify_arch arm64
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundlePrimaryIcon' "$app/Info.plist")" = "App Icon"
+          test -s "$app/Assets.car"
           mkdir "$tmp/Payload"
           cp -R "$app" "$tmp/Payload/"
           cd "$out"
-          ditto -c -k --keepParent "$tmp/Payload" DouTV-0.2.49-unsigned.ipa
-          shasum -a 256 DouTV-0.2.49-unsigned.ipa > SHA256SUMS
+          ditto -c -k --keepParent "$tmp/Payload" DouTV-0.2.50-unsigned.ipa
+          shasum -a 256 DouTV-0.2.50-unsigned.ipa > SHA256SUMS
           cat SHA256SUMS
       - name: Save unsigned application
         uses: actions/upload-artifact@v4
         with:
           name: DouTV-tvOS
           path: |
-            DouTV-0.2.49-unsigned.ipa
+            DouTV-0.2.50-unsigned.ipa
             SHA256SUMS
           if-no-files-found: error
           retention-days: 1
