@@ -1,14 +1,14 @@
 name: Remote tests
 on:
   push:
-    paths: ['tv.patch','Icon.swift','verify.py','Shelf.png','.github/workflows/tests.yml','RemoteTests.txt']
+    paths: ['CorgiShelf/**','tv.patch','Icon.swift','verify.py','Shelf.png','.github/workflows/tests.yml','RemoteTests.txt']
     branches: [main]
   workflow_dispatch:
 permissions: {contents: read}
 jobs:
   simulator:
     runs-on: macos-26-intel
-    timeout-minutes: 25
+    timeout-minutes: 32
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,6 +32,7 @@ jobs:
           fi
           echo '22f509d18ebe5c616ec3dd88b5cb6bb9ee3bccd31f45986804bcdca3b3a28fdf  Shelf.png' | (cd "$out" && shasum -a 256 -c -)
           git apply "$out/tv.patch"
+          cp -R "$out/CorgiShelf" .
           python3 "$out/verify.py"
           echo 'd5dbf5a36c7e81dc1940ac1b646b7fc982016135ccc0d9dace5719ba76888f0e  Corgi.png' | (cd "$out" && shasum -a 256 -c -)
           xcrun swift "$out/Icon.swift" "$out/Corgi.png" "DouTV/Assets.xcassets/App Icon & Top Shelf Image.brandassets"
@@ -108,6 +109,31 @@ jobs:
                       playback.onEnded?()
                       precondition(!playback.isPlaying && current?.id == originalID && endedWhileReading == originalID)
                   }''')
+          # Exercise the same provider code against the actual embedded extension resources.
+          settings=Path('DouTV/TVSettingsScreen.swift')
+          extra=Path('CorgiShelf/ContentProvider.swift').read_text()
+          extra+='''
+          func verifyInstalledBanner() {
+              guard let dir = Bundle.main.builtInPlugInsURL,
+                    let plugin = Bundle(url: dir.appendingPathComponent("CorgiShelf.appex")),
+                    let config = plugin.object(forInfoDictionaryKey: "NSExtension") as? [String: Any],
+                    config["NSExtensionPointIdentifier"] as? String == "com.apple.tv-top-shelf",
+                    config["NSExtensionPrincipalClass"] as? String == "CorgiShelf.ContentProvider",
+                    let content = ContentProvider.banner(in: plugin), content.items.count == 1,
+                    let card = content.items.first, card.displayAction != nil else {
+                  preconditionFailure("Top Shelf bundle or item missing")
+              }
+              let sizes: [(TVTopShelfItem.ImageTraits, Int)] = [(.screenScale1x,1), (.screenScale2x,2)]
+              for (trait, scale) in sizes {
+                  guard let file = card.imageURL(for: trait), file.isFileURL,
+                        let pixels = UIImage(contentsOfFile: file.path)?.cgImage else {
+                      preconditionFailure("Unreadable shelf image")
+                  }
+                  precondition(pixels.width == 1740 * scale && pixels.height == 560 * scale)
+              }
+          }
+          '''
+          settings.write_text(settings.read_text().replace('exerciseCaptionContinuity()', 'exerciseCaptionContinuity()\n                verifyInstalledBanner()')+'\n'+extra)
           PY
           xcodebuild -version
           xcrun simctl list runtimes

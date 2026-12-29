@@ -83,3 +83,25 @@ for (oldName, name) in [("Top Shelf Image", "DouShelf55"), ("Top Shelf Image Wid
     }
 }
 try contents.write(to: catalog, atomically: true, encoding: .utf8)
+
+// These are the visible inset cards, separate from the static Home background.
+let plugin = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("CorgiShelf")
+for factor in [1, 2] {
+        let w = 1740 * factor, h = 560 * factor
+        let file = plugin.appendingPathComponent(factor == 1 ? "CorgiSeaHD.png" : "CorgiSeaUHD.png")
+        let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.interpolationQuality = .high
+        let ratio = max(CGFloat(w) / CGFloat(hero.width), CGFloat(h) / CGFloat(hero.height))
+        let size = CGSize(width: CGFloat(hero.width) * ratio, height: CGFloat(hero.height) * ratio)
+        let rect = CGRect(x: (CGFloat(w) - size.width) / 2, y: (CGFloat(h) - size.height) / 2,
+                          width: size.width, height: size.height)
+        context.draw(hero, in: rect)
+        let output = CGImageDestinationCreateWithURL(file as CFURL, UTType.png.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(output, context.makeImage()!, nil)
+        precondition(CGImageDestinationFinalize(output))
+        let check = CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithURL(file as CFURL, nil)!, 0, nil)!
+        precondition(check.width == w && check.height == h)
+        print("Verified inset", file.lastPathComponent, w, h)
+}

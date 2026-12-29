@@ -141,3 +141,13 @@ precondition(CaptionSelection.select(rows, limit: 1).map(\.id) == ["b","d"])
         file.write_text(scriptText)
         subprocess.run(['xcrun','swift',str(file)],check=True)
     print("Danmaku ranking, chronological order and missing data passed")
+import plistlib
+extension=Path('CorgiShelf')
+conf=plistlib.loads((extension/'Info.plist').read_bytes())
+assert conf['NSExtension']['NSExtensionPointIdentifier']=='com.apple.tv-top-shelf'
+provider=(extension/'ContentProvider.swift').read_text()
+assert 'TVTopShelfInsetContent(items: [item])' in provider and 'Bundle(for: ContentProvider.self)' in provider
+assert '.screenScale1x' in provider and '.screenScale2x' in provider
+assert 'topShelfContentDidChange()' in src('DouTVApp')
+assert 'doutv-corgi' in plistlib.loads(Path('DouTV/Info.plist').read_bytes())['CFBundleURLTypes'][0]['CFBundleURLSchemes']
+print('Embedded Top Shelf, scale variants and opening route checked')

@@ -1,40 +1,131 @@
 diff --git a/DouTV.xcodeproj/project.pbxproj b/DouTV.xcodeproj/project.pbxproj
-index c8c419e..5622903 100644
+index c8c419e..e9db8fe 100644
 --- a/DouTV.xcodeproj/project.pbxproj
 +++ b/DouTV.xcodeproj/project.pbxproj
-@@ -544,5 +544,5 @@
+@@ -6,4 +6,56 @@
+ 	objectVersion = 77;
+ 	objects = {
++		AA56B0000000000000000001 = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CorgiShelf.appex; sourceTree = BUILT_PRODUCTS_DIR; };
++		AA56B0000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentProvider.swift; sourceTree = "<group>"; };
++		AA56B0000000000000000003 = {isa = PBXFileReference; lastKnownFileType = image.png; path = CorgiSeaHD.png; sourceTree = "<group>"; };
++		AA56B0000000000000000004 = {isa = PBXFileReference; lastKnownFileType = image.png; path = CorgiSeaUHD.png; sourceTree = "<group>"; };
++		AA56B0000000000000000005 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
++		AA56B0000000000000000006 = {isa = PBXGroup; children = (AA56B0000000000000000002, AA56B0000000000000000003, AA56B0000000000000000004, AA56B0000000000000000005, ); path = CorgiShelf; sourceTree = "<group>"; };
++		AA56B000000000000000000B = {isa = PBXBuildFile; fileRef = AA56B0000000000000000001; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
++		AA56B000000000000000000C = {isa = PBXBuildFile; fileRef = AA56B0000000000000000002; };
++		AA56B000000000000000000D = {isa = PBXBuildFile; fileRef = AA56B0000000000000000003; };
++		AA56B000000000000000000E = {isa = PBXBuildFile; fileRef = AA56B0000000000000000004; };
++		AA56B0000000000000000015 = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; name = "Embed App Extensions"; files = (AA56B000000000000000000B,); runOnlyForDeploymentPostprocessing = 0; };
++		AA56B0000000000000000016 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647;  files = (AA56B000000000000000000C,); runOnlyForDeploymentPostprocessing = 0; };
++		AA56B0000000000000000017 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647;  files = (AA56B000000000000000000D, AA56B000000000000000000E,); runOnlyForDeploymentPostprocessing = 0; };
++		AA56B0000000000000000018 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647;  files = (); runOnlyForDeploymentPostprocessing = 0; };
++		AA56B0000000000000000019 = {isa = PBXContainerItemProxy; containerPortal = D9EEB83FC83E74E94E1EBD54; proxyType = 1; remoteGlobalIDString = AA56B000000000000000001E; remoteInfo = CorgiShelf; };
++		AA56B000000000000000001A = {isa = PBXTargetDependency; target = AA56B000000000000000001E; targetProxy = AA56B0000000000000000019; };
++		AA56B000000000000000001E = {isa = PBXNativeTarget; buildConfigurationList = AA56B000000000000000001F; buildPhases = (AA56B0000000000000000016, AA56B0000000000000000018, AA56B0000000000000000017, ); buildRules = (); dependencies = (); name = CorgiShelf; productName = CorgiShelf; productReference = AA56B0000000000000000001; productType = "com.apple.product-type.app-extension"; };
++		AA56B000000000000000001F = {isa = XCConfigurationList; buildConfigurations = (AA56B0000000000000000020, AA56B0000000000000000021, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
++		AA56B0000000000000000020 = {isa = XCBuildConfiguration; buildSettings = {
++                APPLICATION_EXTENSION_API_ONLY = YES;
++                CODE_SIGN_STYLE = Automatic;
++                CURRENT_PROJECT_VERSION = 58;
++                GENERATE_INFOPLIST_FILE = NO;
++                INFOPLIST_FILE = CorgiShelf/Info.plist;
++                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
++                MARKETING_VERSION = 0.2.56;
++                PRODUCT_BUNDLE_IDENTIFIER = app.doutv.client.CorgiShelf;
++                PRODUCT_NAME = "$(TARGET_NAME)";
++                SDKROOT = appletvos;
++                SKIP_INSTALL = YES;
++                SUPPORTED_PLATFORMS = "appletvos appletvsimulator";
++                SWIFT_VERSION = 5.0;
++                TARGETED_DEVICE_FAMILY = 3;
++                TVOS_DEPLOYMENT_TARGET = 18.0;
++            }; name = Debug; };
++		AA56B0000000000000000021 = {isa = XCBuildConfiguration; buildSettings = {
++                APPLICATION_EXTENSION_API_ONLY = YES;
++                CODE_SIGN_STYLE = Automatic;
++                CURRENT_PROJECT_VERSION = 58;
++                GENERATE_INFOPLIST_FILE = NO;
++                INFOPLIST_FILE = CorgiShelf/Info.plist;
++                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
++                MARKETING_VERSION = 0.2.56;
++                PRODUCT_BUNDLE_IDENTIFIER = app.doutv.client.CorgiShelf;
++                PRODUCT_NAME = "$(TARGET_NAME)";
++                SDKROOT = appletvos;
++                SKIP_INSTALL = YES;
++                SUPPORTED_PLATFORMS = "appletvos appletvsimulator";
++                SWIFT_VERSION = 5.0;
++                TARGETED_DEVICE_FAMILY = 3;
++                TVOS_DEPLOYMENT_TARGET = 18.0;
++            }; name = Release; };
+ 
+ /* Begin PBXBuildFile section */
+@@ -218,4 +270,5 @@
+ 			isa = PBXGroup;
+ 			children = (
++				AA56B0000000000000000001,
+ 				12253BAA508773049FACC9ED /* DouTV.app */,
+ 				0CA22C3E9D7D91F51614D1E7 /* DouTVJavaScriptTests.xctest */,
+@@ -229,4 +282,5 @@
+ 			isa = PBXGroup;
+ 			children = (
++				AA56B0000000000000000006,
+ 				529B5E78B5D704239EDC6F1D /* DouDuo */,
+ 				3536060A31095FFA5B22E507 /* DouTV */,
+@@ -301,8 +355,10 @@
+ 				CBD6BC44698299F222EA57BC /* Resources */,
+ 				2A316448936BAD506FBB8351 /* Frameworks */,
++				AA56B0000000000000000015,
+ 			);
+ 			buildRules = (
+ 			);
+ 			dependencies = (
++				AA56B000000000000000001A,
+ 			);
+ 			name = DouTV;
+@@ -398,4 +454,5 @@
+ 			targets = (
+ 				1E408C01F905FF099493BFF4 /* DouTV */,
++				AA56B000000000000000001E,
+ 				43EC0E2ADAEA21B5CF500A73 /* DouTVTests */,
+ 				03D064BA50EF0CC9CEF80127 /* DouTVUITests */,
+@@ -544,5 +601,5 @@
  				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 51;
-+				CURRENT_PROJECT_VERSION = 57;
++				CURRENT_PROJECT_VERSION = 58;
  				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
  				DEVELOPMENT_TEAM = "";
-@@ -557,5 +557,5 @@
+@@ -557,5 +614,5 @@
  				GCC_WARN_UNUSED_FUNCTION = YES;
  				GCC_WARN_UNUSED_VARIABLE = YES;
 -				MARKETING_VERSION = 0.2.49;
-+				MARKETING_VERSION = 0.2.55;
++				MARKETING_VERSION = 0.2.56;
  				MTL_ENABLE_DEBUG_INFO = NO;
  				MTL_FAST_MATH = YES;
-@@ -689,5 +689,5 @@
+@@ -689,5 +746,5 @@
  				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 51;
-+				CURRENT_PROJECT_VERSION = 57;
++				CURRENT_PROJECT_VERSION = 58;
  				DEBUG_INFORMATION_FORMAT = dwarf;
  				DEVELOPMENT_TEAM = "";
-@@ -708,5 +708,5 @@
+@@ -708,5 +765,5 @@
  				GCC_WARN_UNUSED_FUNCTION = YES;
  				GCC_WARN_UNUSED_VARIABLE = YES;
 -				MARKETING_VERSION = 0.2.49;
-+				MARKETING_VERSION = 0.2.55;
++				MARKETING_VERSION = 0.2.56;
  				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
  				MTL_FAST_MATH = YES;
 diff --git a/DouTV/DouTVApp.swift b/DouTV/DouTVApp.swift
-index cff8c30..7e4bfad 100644
+index cff8c30..470d3d9 100644
 --- a/DouTV/DouTVApp.swift
 +++ b/DouTV/DouTVApp.swift
-@@ -5,5 +5,6 @@ import SwiftUI
+@@ -1,3 +1,4 @@
+ import Foundation
++import TVServices
+ import SwiftUI
+ 
+@@ -5,5 +6,6 @@ import SwiftUI
  struct DouTVApp: App {
      @Environment(\.scenePhase) private var scenePhase
 -    @StateObject private var model = FeedViewModel()
@@ -42,14 +133,27 @@ index cff8c30..7e4bfad 100644
 +    private var model: FeedViewModel { household.model }
  
      init() {
-@@ -21,4 +22,6 @@ struct DouTVApp: App {
+@@ -21,5 +23,19 @@ struct DouTVApp: App {
          WindowGroup {
              TVAppRootView(model: model)
 +                .environmentObject(household)
 +                .id(ObjectIdentifier(model))
                  .preferredColorScheme(.dark)
++                .onAppear {
++                    let key = "doutv.shelf.notifiedBuild"
++                    let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
++                    if let build, UserDefaults.standard.string(forKey: key) != build {
++                        TVTopShelfContentProvider.topShelfContentDidChange()
++                        UserDefaults.standard.set(build, forKey: key)
++                    }
++                }
++                .onOpenURL { url in
++                    guard url.scheme == "doutv-corgi", url.host == "home" else { return }
++                    model.resumeIfNeeded()
++                }
          }
-@@ -35,2 +38,22 @@ struct DouTVApp: App {
+         .onChange(of: scenePhase) { _, phase in
+@@ -35,2 +51,22 @@ struct DouTVApp: App {
      }
  }
 +
@@ -1078,6 +1182,26 @@ index 1b57880..1178293 100644
 +        let items = upcomingItems(limit: 1)
          guard !items.isEmpty else { return }
          mediaPrefetchTask = Task { [weak self] in
+diff --git a/DouTV/Info.plist b/DouTV/Info.plist
+index edde787..f67c55e 100644
+--- a/DouTV/Info.plist
++++ b/DouTV/Info.plist
+@@ -21,4 +21,15 @@
+ 	<key>CFBundleVersion</key>
+ 	<string>$(CURRENT_PROJECT_VERSION)</string>
++	<key>CFBundleURLTypes</key>
++	<array>
++		<dict>
++			<key>CFBundleURLName</key>
++			<string>app.doutv.client.home</string>
++			<key>CFBundleURLSchemes</key>
++			<array>
++				<string>doutv-corgi</string>
++			</array>
++		</dict>
++	</array>
+ 	<key>ITSAppUsesNonExemptEncryption</key>
+ 	<false/>
 diff --git a/DouTV/PlaybackController.swift b/DouTV/PlaybackController.swift
 index 453d163..a7755ff 100644
 --- a/DouTV/PlaybackController.swift
