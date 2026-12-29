@@ -17,6 +17,9 @@
 
     @MainActor
     func testLocalDock() {
+        app.terminate()
+        app.launchEnvironment["DOUTV_READER_END_TEST"] = "1"
+        app.launch()
         enterVideo()
         let video = app.buttons["doutv.playback"]
         let width = video.frame.width
@@ -160,12 +163,15 @@
     @MainActor
     func testLocalSpeed() {
         app.terminate()
+        app.launchEnvironment["DOUTV_RATE_TEST"] = "1"
         app.launchEnvironment["DOUTV_UI_AUTHENTICATED"] = "1"
         app.launch()
         enterVideo()
         XCUIRemote.shared.press(.select, forDuration: 1.0)
         pause(0.7)
         attach("LongPress")
+        let rates = app.buttons["doutv.playback"].value as? String ?? ""
+        XCTAssertTrue(rates.hasSuffix("200/100"), rates)
         XCTAssertTrue(app.buttons["doutv.action.collect"].exists)
         XCTAssertFalse(app.buttons["doutv.action.collect"].label.contains("取消收藏"))
         XCTAssertFalse(app.descendants(matching: .any)["doutv.speed.held"].exists)

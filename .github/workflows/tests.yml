@@ -47,6 +47,67 @@ jobs:
           start=text.index("func "+case+"(")
           end=text.index("    func ",start+9)
           path.write_text(text[:start]+text[start:end].replace('progress.waitForNonExistence(timeout: 8)','progress.waitForNonExistence(timeout: 26)')+text[end:])
+          # Exercise actual UIKit layer identity and animation timing in the simulator.
+          # These diagnostics are inserted only into the simulator build.
+          overlay=Path("DouTV/TVDanmakuOverlay.swift")
+          overlay.write_text(overlay.read_text()+'''
+          @MainActor
+          func exerciseCaptionContinuity() {
+              let item = AVPlayerItem(asset: AVMutableComposition())
+              let host = TVScrollingText.CaptionHost()
+              let rows = (0..<4).map { index in
+                  TVFeedDanmakuPlacement(id: String(index), text: "测试弹幕", lane: index,
+                      start: Double(index) * 0.1 + 1, width: 160, speed: 250, duration: 8)
+              }
+              let size = CGSize(width: 1540, height: 900)
+              func draw(_ time: Double, _ revision: Int, _ count: Int) {
+                  host.render(TVScrollingText(item: item, time: time, placements: Array(rows.prefix(count)),
+                      revision: revision, size: size, fontSize: 27, top: 60))
+              }
+              draw(1.5, 1, 1)
+              guard let timeline = host.layer.sublayers?.first as? AVSynchronizedLayer,
+                    let first = timeline.sublayers?.first,
+                    let motion = first.animation(forKey: "scroll") else {
+                  preconditionFailure("No caption animation")
+              }
+              precondition(motion.beginTime == 1 && motion.duration == 8)
+              for tick in 2...16 {
+                  draw(1.5 + Double(tick) * 0.25, tick, min(4, tick))
+                  precondition(host.layer.sublayers?.first === timeline)
+                  precondition(timeline.sublayers?.first === first)
+                  precondition(first.animation(forKey: "scroll")?.beginTime == motion.beginTime)
+                  precondition(timeline.sublayers?.count == min(4, tick))
+              }
+              draw(16, 17, 4)
+              precondition(timeline.sublayers?.isEmpty ?? true)
+              draw(2, 18, 4)
+              precondition(timeline.sublayers?.count == 4)
+              host.clear()
+              precondition(host.layer.sublayers?.isEmpty ?? true)
+          }
+          ''')
+          def patch(name, old, new):
+              file=Path("DouTV/"+name+".swift")
+              source=file.read_text()
+              assert source.count(old)==1,old
+              file.write_text(source.replace(old,new))
+          patch('TVSettingsScreen','for (name, width) in [("DouShelf55",','exerciseCaptionContinuity()\n                for (name, width) in [("DouShelf55",')
+          # Record calls to the real rate setter for the sample player (no live account or media).
+          patch('PlaybackController','    func setRate(_ rate: Float) {','''    var testRates: [Float] = []
+              func setRate(_ rate: Float) {
+                  testRates.append(rate)
+          ''')
+          patch('TVFeedScreen','model.current?.desc,\n                model.isPlaying ? "播放中" : "已暂停"','''model.current?.desc,
+                          model.isPlaying ? "播放中" : "已暂停",
+                          ProcessInfo.processInfo.environment["DOUTV_RATE_TEST"] == "1"
+                              ? playback.testRates.suffix(2).map { String(Int($0 * 100)) }.joined(separator: "/") : nil''')
+          patch('FeedViewModel','        readingVideoID = reading ? current?.id : nil','''        readingVideoID = reading ? current?.id : nil
+                  if reading, usesFixture, ProcessInfo.processInfo.environment["DOUTV_READER_END_TEST"] == "1" {
+                      let originalID = current?.id
+                      setAutoplay(minutes: 30)
+                      playback.onEnded?()
+                      precondition(!playback.isPlaying && current?.id == originalID && endedWhileReading == originalID)
+                  }''')
           PY
           sim=$(xcrun simctl list devices available -j | python3 -c 'import sys,json; print(next(x["udid"] for k,v in json.load(sys.stdin)["devices"].items() if "tvOS-26-2" in k for x in v if x["name"]=="Apple TV 4K (3rd generation)"))')
           xcrun simctl boot "$sim"
