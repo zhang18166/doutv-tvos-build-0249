@@ -1211,7 +1211,7 @@ index 453d163..a7755ff 100644
                  self.onEnded?()
              }
 diff --git a/DouTV/TVCommentsPanel.swift b/DouTV/TVCommentsPanel.swift
-index 6ad9285..67e84b1 100644
+index 6ad9285..c10e312 100644
 --- a/DouTV/TVCommentsPanel.swift
 +++ b/DouTV/TVCommentsPanel.swift
 @@ -4,8 +4,15 @@ import SwiftUI
@@ -1324,7 +1324,7 @@ index 6ad9285..67e84b1 100644
 +        }
 +    }
 +
-+    private var panelContent: some View {
++    private var panelRows: some View {
          VStack(spacing: 0) {
              header
 @@ -53,5 +139,4 @@ struct TVCommentsPanel: View {
@@ -1333,20 +1333,30 @@ index 6ad9285..67e84b1 100644
 -                Divider().overlay(Color.white.opacity(0.1))
                  composerAndReactions
                  Divider().overlay(Color.white.opacity(0.12))
-@@ -59,21 +144,40 @@ struct TVCommentsPanel: View {
+@@ -59,21 +144,50 @@ struct TVCommentsPanel: View {
              }
          }
 -        .tvFrostedPanel(shape: TVDesign.floatingPageShape, elevated: false)
++    }
++
++    private var panelChrome: some View {
++        let edge: Color = reading ? TVDesign.accent : Color.white.opacity(0.28)
++        let thickness: CGFloat = reading ? 3 : 1
++        let shade: Double = reduceTransparency ? 0.95 : 0.42
++        return panelRows
 +        .padding(.vertical, 24)
 +        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-+        .background(Color.black.opacity(reduceTransparency ? 0.95 : 0.42))
++        .background(Color.black.opacity(shade))
 +        .background(.ultraThinMaterial)
 +        .clipShape(panelShape)
 +        .overlay {
-+            panelShape.strokeBorder(reading ? TVDesign.accent : Color.white.opacity(0.28),
-+                                    lineWidth: reading ? 3 : 1)
++            panelShape.strokeBorder(edge, lineWidth: thickness)
 +                .allowsHitTesting(false)
 +        }
++    }
++
++    private var panelReader: some View {
++        panelChrome
          .focusSection()
          .focusScope(panelFocusScope)
 -        .onExitCommand(perform: handleExit)
@@ -1386,7 +1396,7 @@ index 6ad9285..67e84b1 100644
 +        .onChange(of: model.comments.first?.id) { _, _ in focusFirstComment() }
          .onChange(of: selectedTab) { _, tab in
              if tab == .danmaku {
-@@ -82,8 +186,8 @@ struct TVCommentsPanel: View {
+@@ -82,12 +196,16 @@ struct TVCommentsPanel: View {
          }
          .onChange(of: model.commentLoadError) { _, error in
 -            guard error != nil, selectedTab == .comments else { return }
@@ -1397,7 +1407,15 @@ index 6ad9285..67e84b1 100644
 +                guard reading, model.commentLoadError != nil else { return }
                  focused = .commentsRetry
                  resetFocus(in: panelFocusScope)
-@@ -170,18 +274,61 @@ struct TVCommentsPanel: View {
+             }
+         }
++    }
++
++    private var panelContent: some View {
++        panelReader
+         .alert(
+             "删除这条评论？",
+@@ -170,18 +288,72 @@ struct TVCommentsPanel: View {
      }
  
 +    private var controlsHint: String {
@@ -1417,6 +1435,15 @@ index 6ad9285..67e84b1 100644
 -        HStack(alignment: .center, spacing: 14) {
 -            VStack(alignment: .leading, spacing: 5) {
 +        VStack(alignment: .leading, spacing: 13) {
++            titleRow
++            controlBadge
++        }
++        .padding(.horizontal, TVDesign.panelHeaderInset)
++        .padding(.vertical, 14)
++    }
++
++    private var titleRow: some View {
++        Group {
 +            HStack(spacing: 12) {
                  Text(replyThread == nil ? selectedTab.rawValue : "回复")
 -                    .font(.system(size: TVDesign.titleSize, weight: .bold))
@@ -1450,58 +1477,107 @@ index 6ad9285..67e84b1 100644
 +                .accessibilityIdentifier("doutv.comments.close")
              }
 -            Spacer()
-+            Text(controlsHint)
+         }
+-        .padding(.horizontal, TVDesign.panelHeaderInset)
+-        .padding(.top, TVDesign.panelTopInset)
+-        .padding(.bottom, TVDesign.panelSectionSpacing)
++    }
++
++    private var controlBadge: some View {
++        let tint: Color = reading ? TVDesign.accent.opacity(0.32) : Color.blue.opacity(0.35)
++        return Text(controlsHint)
 +                .font(.system(size: 23, weight: .medium))
 +                .lineSpacing(5).lineLimit(2).minimumScaleFactor(0.82)
 +                .foregroundStyle(.white)
 +                .padding(.horizontal, 16).padding(.vertical, 9)
 +                .frame(maxWidth: .infinity, minHeight: 77, alignment: .leading)
-+                .background(reading ? TVDesign.accent.opacity(0.32) : Color.blue.opacity(0.35),
++                .background(tint,
 +                            in: RoundedRectangle(cornerRadius: 19, style: .continuous))
 +                .accessibilityIdentifier("doutv.comments.hint")
-         }
-         .padding(.horizontal, TVDesign.panelHeaderInset)
--        .padding(.top, TVDesign.panelTopInset)
--        .padding(.bottom, TVDesign.panelSectionSpacing)
-+        .padding(.vertical, 14)
      }
  
-@@ -238,5 +385,6 @@ struct TVCommentsPanel: View {
+@@ -238,44 +410,56 @@ struct TVCommentsPanel: View {
  
      private var commentComposerAndReactions: some View {
 -        VStack(spacing: TVDesign.controlSpacing) {
-+        VStack(spacing: 8) {
-+            HStack(spacing: 10) {
-             Button {
-                 replyTarget = nil
-@@ -247,6 +395,5 @@ struct TVCommentsPanel: View {
-                     Text("写评论")
-                     Spacer()
+-            Button {
+-                replyTarget = nil
+-                showComposer = true
+-            } label: {
+-                HStack(spacing: 12) {
+-                    Image(systemName: "keyboard")
+-                    Text("写评论")
+-                    Spacer()
 -                    Text("支持系统听写")
 -                        .foregroundStyle(TVDesign.secondaryText)
++        VStack(spacing: 8) {
++            HStack(spacing: 10) {
++                Button {
++                    replyTarget = nil
++                    showComposer = true
++                } label: {
++                    HStack(spacing: 12) {
++                        Image(systemName: "keyboard")
++                        Text("写评论")
++                        Spacer()
 +
++                    }
++                    .font(.system(size: TVDesign.bodySize, weight: .semibold))
++                    .padding(.horizontal, TVDesign.panelContentInset)
++                    .frame(maxWidth: .infinity, minHeight: 68)
++                    .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 18))
                  }
-                 .font(.system(size: TVDesign.bodySize, weight: .semibold))
-@@ -258,4 +405,15 @@ struct TVCommentsPanel: View {
-             .focused($focused, equals: .compose)
-             .accessibilityIdentifier("doutv.comments.compose")
-+            Button {
-+                showReactions.toggle()
-+                if showReactions { focused = .reaction("👍") }
-+            } label: {
-+                Image(systemName: "face.smiling").font(.system(size: 30)).frame(width: 70, height: 68)
-+            }
-+            .buttonStyle(TVPanelWideButtonStyle())
-+            .accessibilityLabel("快捷表情")
-+            .focused($focused, equals: .reactions)
-+            }
+-                .font(.system(size: TVDesign.bodySize, weight: .semibold))
+-                .padding(.horizontal, TVDesign.panelContentInset)
+-                .frame(maxWidth: .infinity, minHeight: 68)
+-                .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 18))
++                .buttonStyle(TVPanelWideButtonStyle())
++                .focused($focused, equals: .compose)
++                .accessibilityIdentifier("doutv.comments.compose")
++                Button {
++                    showReactions.toggle()
++                    if showReactions { focused = .reaction("👍") }
++                } label: {
++                    Image(systemName: "face.smiling").font(.system(size: 30)).frame(width: 70, height: 68)
++                }
++                .buttonStyle(TVPanelWideButtonStyle())
++                .accessibilityLabel("快捷表情")
++                .focused($focused, equals: .reactions)
+             }
+-            .buttonStyle(TVPanelWideButtonStyle())
+-            .focused($focused, equals: .compose)
+-            .accessibilityIdentifier("doutv.comments.compose")
 +            if showReactions {
  
-             HStack(spacing: TVDesign.controlSpacing) {
-@@ -274,8 +432,9 @@ struct TVCommentsPanel: View {
-                     .accessibilityIdentifier("doutv.comments.reaction")
+-            HStack(spacing: TVDesign.controlSpacing) {
+-                ForEach(["👍", "😂", "哈哈哈"], id: \.self) { reaction in
+-                    Button {
+-                        sendQuickReaction(reaction)
+-                    } label: {
+-                        Text(reaction)
+-                            .font(.system(size: TVDesign.bodySize, weight: .semibold))
+-                            .frame(maxWidth: .infinity, minHeight: 54)
+-                            .background(.white.opacity(0.055), in: Capsule())
++                HStack(spacing: TVDesign.controlSpacing) {
++                    ForEach(["👍", "😂", "哈哈哈"], id: \.self) { reaction in
++                        Button {
++                            sendQuickReaction(reaction)
++                        } label: {
++                            Text(reaction)
++                                .font(.system(size: TVDesign.bodySize, weight: .semibold))
++                                .frame(maxWidth: .infinity, minHeight: 54)
++                                .background(.white.opacity(0.055), in: Capsule())
++                        }
++                        .buttonStyle(TVFocusedButtonStyle(shape: AnyShape(Capsule())))
++                        .focused($focused, equals: .reaction(reaction))
++                        .accessibilityLabel("快捷评论：\(reaction)")
++                        .accessibilityIdentifier("doutv.comments.reaction")
+                     }
+-                    .buttonStyle(TVFocusedButtonStyle(shape: AnyShape(Capsule())))
+-                    .focused($focused, equals: .reaction(reaction))
+-                    .accessibilityLabel("快捷评论：\(reaction)")
+-                    .accessibilityIdentifier("doutv.comments.reaction")
                  }
-+                }
              }
          }
          .padding(.horizontal, TVDesign.panelContentInset)
@@ -1509,14 +1585,14 @@ index 6ad9285..67e84b1 100644
 +        .padding(.vertical, 9)
      }
  
-@@ -357,4 +516,6 @@ struct TVCommentsPanel: View {
+@@ -357,4 +541,6 @@ struct TVCommentsPanel: View {
                                  .buttonStyle(CommentRowButtonStyle())
                                  .focused($focused, equals: .reply(reply.id))
 +                                .onMoveCommand { moveReader($0, item: reply, inThread: true) }
 +                                .id(CommentFocus.reply(reply.id))
                                  .onAppear {
                                      if reply.id == replyThreadItems.last?.id,
-@@ -414,4 +575,8 @@ struct TVCommentsPanel: View {
+@@ -414,4 +600,8 @@ struct TVCommentsPanel: View {
              .buttonStyle(TVPanelWideButtonStyle())
              .focused($focused, equals: .replyRoot)
 +            .onMoveCommand { direction in
@@ -1525,7 +1601,7 @@ index 6ad9285..67e84b1 100644
 +            }
              .accessibilityIdentifier("doutv.comment.reply.root")
              .padding(.horizontal, TVDesign.panelContentInset)
-@@ -461,4 +626,8 @@ struct TVCommentsPanel: View {
+@@ -461,4 +651,8 @@ struct TVCommentsPanel: View {
                  .focused($focused, equals: .commentsRetry)
                  .accessibilityIdentifier("doutv.comments.retry")
 +                .onMoveCommand { direction in
@@ -1534,14 +1610,14 @@ index 6ad9285..67e84b1 100644
 +                }
              }
              .frame(maxWidth: .infinity, maxHeight: .infinity)
-@@ -478,5 +647,5 @@ struct TVCommentsPanel: View {
+@@ -478,5 +672,5 @@ struct TVCommentsPanel: View {
                          commentEntry(comment)
                              .onAppear {
 -                                if comment.id == model.comments.last?.id,
 +                                if reading, comment.id == model.comments.last?.id,
                                     model.commentHasMore,
                                     !model.commentsLoading {
-@@ -611,13 +780,23 @@ struct TVCommentsPanel: View {
+@@ -611,13 +805,23 @@ struct TVCommentsPanel: View {
          return VStack(alignment: .leading, spacing: 0) {
              Button {
 -                replyTarget = displayed
@@ -1569,14 +1645,14 @@ index 6ad9285..67e84b1 100644
 +                "\(comment.name)的评论：\(comment.text)。确认查看回复，右键操作"
              )
              .accessibilityIdentifier("doutv.comment")
-@@ -625,5 +804,5 @@ struct TVCommentsPanel: View {
+@@ -625,5 +829,5 @@ struct TVCommentsPanel: View {
              if let translated = model.translatedComment(comment.id) {
                  Text(translated)
 -                    .font(.system(size: TVDesign.bodySize, weight: .medium))
 +                    .font(.system(size: CGFloat(commentSize), weight: .medium))
                      .foregroundStyle(.white.opacity(0.9))
                      .padding(.horizontal, TVDesign.panelContentInset)
-@@ -634,23 +813,4 @@ struct TVCommentsPanel: View {
+@@ -634,23 +838,4 @@ struct TVCommentsPanel: View {
              }
  
 -            if displayed.replies > 0, replyThread == nil {
@@ -1600,7 +1676,7 @@ index 6ad9285..67e84b1 100644
 -
              commentActions(comment)
          }
-@@ -660,4 +820,18 @@ struct TVCommentsPanel: View {
+@@ -660,4 +845,18 @@ struct TVCommentsPanel: View {
          let displayed = model.displayedComment(comment)
          return HStack(spacing: 12) {
 +            Button("回复") {
@@ -1619,14 +1695,14 @@ index 6ad9285..67e84b1 100644
 +            .accessibilityIdentifier("doutv.comment.write")
              Button {
                  Task { await model.toggleCommentLike(comment) }
-@@ -785,5 +959,5 @@ struct TVCommentsPanel: View {
+@@ -785,5 +984,5 @@ struct TVCommentsPanel: View {
                  }
                  Text(comment.text)
 -                    .font(.system(size: TVDesign.bodySize, weight: .regular))
 +                    .font(.system(size: CGFloat(commentSize), weight: .regular))
                      .foregroundStyle(.white)
                      .multilineTextAlignment(.leading)
-@@ -824,4 +998,7 @@ struct TVCommentsPanel: View {
+@@ -824,4 +1023,7 @@ struct TVCommentsPanel: View {
  
      private func openReplyThread(_ comment: CommentItem) {
 +        showReactions = false
@@ -1634,14 +1710,14 @@ index 6ad9285..67e84b1 100644
 +        replyThreadLoading = false
          replyThread = comment
          replyThreadItems = []
-@@ -834,4 +1011,6 @@ struct TVCommentsPanel: View {
+@@ -834,4 +1036,6 @@ struct TVCommentsPanel: View {
      private func closeReplyThread() {
          guard let thread = replyThread else { return }
 +        threadSerial &+= 1
 +        replyThreadLoading = false
          withAnimation(.easeInOut(duration: 0.18)) {
              replyThread = nil
-@@ -841,11 +1020,15 @@ struct TVCommentsPanel: View {
+@@ -841,11 +1045,15 @@ struct TVCommentsPanel: View {
          Task { @MainActor in
              try? await Task.sleep(for: .milliseconds(140))
 -            focused = .replies(thread.id)
@@ -1660,7 +1736,7 @@ index 6ad9285..67e84b1 100644
 +        } else if replyThread != nil {
              closeReplyThread()
          } else {
-@@ -865,5 +1048,6 @@ struct TVCommentsPanel: View {
+@@ -865,5 +1073,6 @@ struct TVCommentsPanel: View {
          }
          replyThreadLoading = true
 -        defer { replyThreadLoading = false }
@@ -1668,21 +1744,21 @@ index 6ad9285..67e84b1 100644
 +        defer { if request == threadSerial { replyThreadLoading = false } }
          do {
              let page = try await model.fetchCommentReplies(
-@@ -871,5 +1055,5 @@ struct TVCommentsPanel: View {
+@@ -871,5 +1080,5 @@ struct TVCommentsPanel: View {
                  cursor: reset ? 0 : replyThreadCursor
              )
 -            guard replyThread?.id == thread.id else { return }
 +            guard threadSerial == request, replyThread?.id == thread.id else { return }
              var seen = Set(replyThreadItems.map(\.id))
              replyThreadItems.append(
-@@ -883,5 +1067,5 @@ struct TVCommentsPanel: View {
+@@ -883,5 +1092,5 @@ struct TVCommentsPanel: View {
              }
          } catch {
 -            guard replyThread?.id == thread.id else { return }
 +            guard threadSerial == request, replyThread?.id == thread.id else { return }
              replyThreadError = error.localizedDescription
              if reset {
-@@ -893,6 +1077,8 @@ struct TVCommentsPanel: View {
+@@ -893,6 +1102,8 @@ struct TVCommentsPanel: View {
      private func focusFirstReply() async {
          try? await Task.sleep(for: .milliseconds(160))
 +        guard replyThread != nil else { return }
@@ -1692,7 +1768,7 @@ index 6ad9285..67e84b1 100644
 +            return
          } else if replyThreadError != nil {
              focused = .replyRetry
-@@ -905,4 +1091,5 @@ struct TVCommentsPanel: View {
+@@ -905,4 +1116,5 @@ struct TVCommentsPanel: View {
      private func focusReplyError() async {
          try? await Task.sleep(for: .milliseconds(120))
 +        guard replyThread != nil else { return }
@@ -3323,7 +3399,7 @@ index 1f68dbd..b5b01a6 100644
              resetFocus(in: rootFocusScope)
          }
 diff --git a/DouTV/TVSettingsScreen.swift b/DouTV/TVSettingsScreen.swift
-index 2659185..c152857 100644
+index 2659185..9247977 100644
 --- a/DouTV/TVSettingsScreen.swift
 +++ b/DouTV/TVSettingsScreen.swift
 @@ -1,4 +1,5 @@
@@ -3441,8 +3517,8 @@ index 2659185..c152857 100644
 +                durationTrack
 +                HStack(spacing: 16) {
 +                    Button { model.setAutoplay(minutes: 0) } label: {
-+                    Text("关闭连播").frame(maxWidth: .infinity, minHeight: 64)
-+                }
++                        Text("关闭连播").frame(maxWidth: .infinity, minHeight: 64)
++                    }
 +                    .font(.system(size: 27, weight: .semibold))
 +                    .buttonStyle(TVSettingsChoiceStyle(isSelected: !model.autoNext))
 +                    .focused($focused, equals: .stopAutoplay)
