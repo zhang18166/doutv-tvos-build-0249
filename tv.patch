@@ -1,33 +1,33 @@
 diff --git a/DouTV.xcodeproj/project.pbxproj b/DouTV.xcodeproj/project.pbxproj
-index c8c419e..8f45c06 100644
+index c8c419e..11d6c73 100644
 --- a/DouTV.xcodeproj/project.pbxproj
 +++ b/DouTV.xcodeproj/project.pbxproj
 @@ -544,5 +544,5 @@
  				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 51;
-+				CURRENT_PROJECT_VERSION = 52;
++				CURRENT_PROJECT_VERSION = 53;
  				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
  				DEVELOPMENT_TEAM = "";
 @@ -557,5 +557,5 @@
  				GCC_WARN_UNUSED_FUNCTION = YES;
  				GCC_WARN_UNUSED_VARIABLE = YES;
 -				MARKETING_VERSION = 0.2.49;
-+				MARKETING_VERSION = 0.2.50;
++				MARKETING_VERSION = 0.2.51;
  				MTL_ENABLE_DEBUG_INFO = NO;
  				MTL_FAST_MATH = YES;
 @@ -689,5 +689,5 @@
  				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 51;
-+				CURRENT_PROJECT_VERSION = 52;
++				CURRENT_PROJECT_VERSION = 53;
  				DEBUG_INFORMATION_FORMAT = dwarf;
  				DEVELOPMENT_TEAM = "";
 @@ -708,5 +708,5 @@
  				GCC_WARN_UNUSED_FUNCTION = YES;
  				GCC_WARN_UNUSED_VARIABLE = YES;
 -				MARKETING_VERSION = 0.2.49;
-+				MARKETING_VERSION = 0.2.50;
++				MARKETING_VERSION = 0.2.51;
  				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
  				MTL_FAST_MATH = YES;
 diff --git a/DouTV/DouTVApp.swift b/DouTV/DouTVApp.swift
@@ -436,10 +436,28 @@ index 5b742ec..0e1c6a2 100644
          try Task.checkCancellation()
          do {
 diff --git a/DouTV/TVFeedScreen.swift b/DouTV/TVFeedScreen.swift
-index 304fc5c..271536b 100644
+index 304fc5c..252c0cc 100644
 --- a/DouTV/TVFeedScreen.swift
 +++ b/DouTV/TVFeedScreen.swift
-@@ -1445,7 +1445,7 @@ struct TVFeedScreen: View {
+@@ -50,4 +50,5 @@ struct TVFeedScreen: View {
+     @State private var bufferingIndicatorTask: Task<Void, Never>?
+     @State private var pagingLocked = false
++    @State private var railEnabled = false
+     @State private var seekFeedback: String?
+     @State private var seekFeedbackTask: Task<Void, Never>?
+@@ -552,4 +553,5 @@ struct TVFeedScreen: View {
+                 return
+             }
++            if target == .playback || target == .progress { railEnabled = false }
+             if isActionRailTarget(target) {
+                 lastActionRailTarget = target
+@@ -772,4 +774,5 @@ struct TVFeedScreen: View {
+ 
+                     actionRail(item)
++                        .disabled(!railEnabled)
+                         .frame(width: TVDesign.actionRailWidth)
+                         .padding(.trailing, TVDesign.videoOverlayInset)
+@@ -1445,7 +1448,7 @@ struct TVFeedScreen: View {
      private var playbackAccessibilityHint: String {
          if presentationMode == .authorPlayback {
 -            return "上下只切换该作者的作品，左右移动到右侧操作按钮；按选择键打开进度条，进度条上左右快退快进，菜单键先返回视频，再次按下返回作者详情"
@@ -449,7 +467,13 @@ index 304fc5c..271536b 100644
 +        return "上下切换视频，右键快进15秒，左键进入操作栏；按选择键打开进度条，进度条上左右快退快进、上下切换到右侧操作按钮，点按播放暂停键切换播放，快速双击刷新当前视频流，菜单键打开导航"
      }
  
-@@ -2177,21 +2177,12 @@ struct TVFeedScreen: View {
+@@ -1822,4 +1825,5 @@ struct TVFeedScreen: View {
+     private func focusActionRailFromProgress(_ target: TVFocusTarget) {
+         guard isActionRailTarget(target) else { return }
++        railEnabled = true
+         lastActionRailTarget = target
+         cancelPendingHorizontalTap()
+@@ -2177,21 +2181,13 @@ struct TVFeedScreen: View {
          case .down:
              advanceShort(.next)
 -        case .left, .right:
@@ -471,13 +495,21 @@ index 304fc5c..271536b 100644
 +        case .right:
 +            guard model.current != nil, !sidePanelVisible, !navigationVisible, !showLogin else { return }
 +            revealPlaybackControls()
-+            queueHorizontalTap(direction: .next)
++            seek(by: ShortsRemoteRouter.seekInterval)
 +        case .left:
++            railEnabled = true
 +            let target = lastActionRailTarget ?? .author
              focused = target
 +            focusEventually(target)
          @unknown default:
              focused = .playback
+@@ -2281,5 +2277,5 @@ struct TVFeedScreen: View {
+         seekFeedbackTask?.cancel()
+         seekFeedbackTask = Task { @MainActor in
+-            try? await Task.sleep(for: .milliseconds(1_400))
++            try? await Task.sleep(for: .milliseconds(3_500))
+             guard !Task.isCancelled else { return }
+             withAnimation(.easeIn(duration: 0.16)) {
 diff --git a/DouTV/TVLoginView.swift b/DouTV/TVLoginView.swift
 index 276ff3f..f875901 100644
 --- a/DouTV/TVLoginView.swift

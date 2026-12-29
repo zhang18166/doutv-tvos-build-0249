@@ -3,7 +3,7 @@ def src(n):return Path("DouTV/"+n+".swift").read_text()
 feed=src("TVFeedScreen")
 edge=feed.split('private func handlePlaybackSurfaceMove')[1].split('private func queueHorizontalTap')[0]
 assert 'revealPlaybackControls()' in edge.split('case .right:')[1].split('case .left:')[0]
-assert 'queueHorizontalTap(direction: .next)' in edge
+assert 'seek(by: ShortsRemoteRouter.seekInterval)' in edge
 assert 'focusEventually(target)' in edge and '.previous' in edge
 assert 'ShortsRemoteRouter.seekInterval' in feed
 assert 'seekInterval: Double = 15' in Path("Packages/DouTVCore/Sources/DouTVCore/FocusRouter.swift").read_text()
