@@ -1,7 +1,7 @@
 name: Remote tests
 on:
   push:
-    paths: ['CorgiShelf/**','tv.patch','Icon.swift','verify.py','Shelf.png','.github/workflows/tests.yml','RemoteTests.txt']
+    paths: ['CorgiShelf/**','tv.patch','Icon.swift','verify.py','Shelf.png','OceanSky.png','.github/workflows/tests.yml','RemoteTests.txt']
     branches: [main]
   workflow_dispatch:
 permissions: {contents: read}
@@ -31,6 +31,7 @@ jobs:
             export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
           fi
           echo '22f509d18ebe5c616ec3dd88b5cb6bb9ee3bccd31f45986804bcdca3b3a28fdf  Shelf.png' | (cd "$out" && shasum -a 256 -c -)
+          echo '0a40389bf9cdf388de9ea9182c65e035267e241e8e86747602c1259656ec0adb  OceanSky.png' | (cd "$out" && shasum -a 256 -c -)
           git apply "$out/tv.patch"
           cp -R "$out/CorgiShelf" .
           python3 "$out/verify.py"
@@ -119,17 +120,17 @@ jobs:
                     let config = plugin.object(forInfoDictionaryKey: "NSExtension") as? [String: Any],
                     config["NSExtensionPointIdentifier"] as? String == "com.apple.tv-top-shelf",
                     config["NSExtensionPrincipalClass"] as? String == "CorgiShelf.ContentProvider",
-                    let content = ContentProvider.banner(in: plugin), content.items.count == 1,
-                    let card = content.items.first, card.displayAction != nil else {
+                    let content = ContentProvider.banner(in: plugin), content.style == .actions, content.items.count == 1,
+                    let card = content.items.first, card.displayAction != nil, card.playAction != nil else {
                   preconditionFailure("Top Shelf bundle or item missing")
               }
               let sizes: [(TVTopShelfItem.ImageTraits, Int)] = [(.screenScale1x,1), (.screenScale2x,2)]
               for (trait, scale) in sizes {
-                  guard let file = card.imageURL(for: trait), file.isFileURL,
+                  guard let file = card.imageURL(for: trait), file.isFileURL, file.lastPathComponent == (scale == 1 ? "CorgiSkyHD.png" : "CorgiSkyUHD.png"),
                         let pixels = UIImage(contentsOfFile: file.path)?.cgImage else {
                       preconditionFailure("Unreadable shelf image")
                   }
-                  precondition(pixels.width == 1740 * scale && pixels.height == 560 * scale)
+                  precondition(pixels.width == 1920 * scale && pixels.height == 1080 * scale)
               }
           }
           '''

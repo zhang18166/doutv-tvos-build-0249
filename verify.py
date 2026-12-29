@@ -146,7 +146,10 @@ extension=Path('CorgiShelf')
 conf=plistlib.loads((extension/'Info.plist').read_bytes())
 assert conf['NSExtension']['NSExtensionPointIdentifier']=='com.apple.tv-top-shelf'
 provider=(extension/'ContentProvider.swift').read_text()
-assert 'TVTopShelfInsetContent(items: [item])' in provider and 'Bundle(for: ContentProvider.self)' in provider
+assert 'TVTopShelfCarouselContent(style: .actions, items: [item])' in provider and 'Bundle(for: ContentProvider.self)' in provider
+assert 'TVTopShelfCarouselItem(identifier:' in provider and 'TVTopShelfInsetContent' not in provider
+assert 'item.playAction' in provider and 'item.displayAction' in provider
+assert 'CorgiSkyHD' in provider and 'CorgiSkyUHD' in provider
 assert '.screenScale1x' in provider and '.screenScale2x' in provider
 assert 'topShelfContentDidChange()' in src('DouTVApp')
 assert 'doutv-corgi' in plistlib.loads(Path('DouTV/Info.plist').read_bytes())['CFBundleURLTypes'][0]['CFBundleURLSchemes']

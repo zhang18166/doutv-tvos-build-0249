@@ -1,5 +1,5 @@
 diff --git a/DouTV.xcodeproj/project.pbxproj b/DouTV.xcodeproj/project.pbxproj
-index c8c419e..e9db8fe 100644
+index c8c419e..ef901fe 100644
 --- a/DouTV.xcodeproj/project.pbxproj
 +++ b/DouTV.xcodeproj/project.pbxproj
 @@ -6,4 +6,56 @@
@@ -7,8 +7,8 @@ index c8c419e..e9db8fe 100644
  	objects = {
 +		AA56B0000000000000000001 = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CorgiShelf.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 +		AA56B0000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentProvider.swift; sourceTree = "<group>"; };
-+		AA56B0000000000000000003 = {isa = PBXFileReference; lastKnownFileType = image.png; path = CorgiSeaHD.png; sourceTree = "<group>"; };
-+		AA56B0000000000000000004 = {isa = PBXFileReference; lastKnownFileType = image.png; path = CorgiSeaUHD.png; sourceTree = "<group>"; };
++		AA56B0000000000000000003 = {isa = PBXFileReference; lastKnownFileType = image.png; path = CorgiSkyHD.png; sourceTree = "<group>"; };
++		AA56B0000000000000000004 = {isa = PBXFileReference; lastKnownFileType = image.png; path = CorgiSkyUHD.png; sourceTree = "<group>"; };
 +		AA56B0000000000000000005 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 +		AA56B0000000000000000006 = {isa = PBXGroup; children = (AA56B0000000000000000002, AA56B0000000000000000003, AA56B0000000000000000004, AA56B0000000000000000005, ); path = CorgiShelf; sourceTree = "<group>"; };
 +		AA56B000000000000000000B = {isa = PBXBuildFile; fileRef = AA56B0000000000000000001; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -26,11 +26,11 @@ index c8c419e..e9db8fe 100644
 +		AA56B0000000000000000020 = {isa = XCBuildConfiguration; buildSettings = {
 +                APPLICATION_EXTENSION_API_ONLY = YES;
 +                CODE_SIGN_STYLE = Automatic;
-+                CURRENT_PROJECT_VERSION = 58;
++                CURRENT_PROJECT_VERSION = 59;
 +                GENERATE_INFOPLIST_FILE = NO;
 +                INFOPLIST_FILE = CorgiShelf/Info.plist;
 +                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
-+                MARKETING_VERSION = 0.2.56;
++                MARKETING_VERSION = 0.2.57;
 +                PRODUCT_BUNDLE_IDENTIFIER = app.doutv.client.CorgiShelf;
 +                PRODUCT_NAME = "$(TARGET_NAME)";
 +                SDKROOT = appletvos;
@@ -43,11 +43,11 @@ index c8c419e..e9db8fe 100644
 +		AA56B0000000000000000021 = {isa = XCBuildConfiguration; buildSettings = {
 +                APPLICATION_EXTENSION_API_ONLY = YES;
 +                CODE_SIGN_STYLE = Automatic;
-+                CURRENT_PROJECT_VERSION = 58;
++                CURRENT_PROJECT_VERSION = 59;
 +                GENERATE_INFOPLIST_FILE = NO;
 +                INFOPLIST_FILE = CorgiShelf/Info.plist;
 +                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
-+                MARKETING_VERSION = 0.2.56;
++                MARKETING_VERSION = 0.2.57;
 +                PRODUCT_BUNDLE_IDENTIFIER = app.doutv.client.CorgiShelf;
 +                PRODUCT_NAME = "$(TARGET_NAME)";
 +                SDKROOT = appletvos;
@@ -92,28 +92,28 @@ index c8c419e..e9db8fe 100644
  				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 51;
-+				CURRENT_PROJECT_VERSION = 58;
++				CURRENT_PROJECT_VERSION = 59;
  				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
  				DEVELOPMENT_TEAM = "";
 @@ -557,5 +614,5 @@
  				GCC_WARN_UNUSED_FUNCTION = YES;
  				GCC_WARN_UNUSED_VARIABLE = YES;
 -				MARKETING_VERSION = 0.2.49;
-+				MARKETING_VERSION = 0.2.56;
++				MARKETING_VERSION = 0.2.57;
  				MTL_ENABLE_DEBUG_INFO = NO;
  				MTL_FAST_MATH = YES;
 @@ -689,5 +746,5 @@
  				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 51;
-+				CURRENT_PROJECT_VERSION = 58;
++				CURRENT_PROJECT_VERSION = 59;
  				DEBUG_INFORMATION_FORMAT = dwarf;
  				DEVELOPMENT_TEAM = "";
 @@ -708,5 +765,5 @@
  				GCC_WARN_UNUSED_FUNCTION = YES;
  				GCC_WARN_UNUSED_VARIABLE = YES;
 -				MARKETING_VERSION = 0.2.49;
-+				MARKETING_VERSION = 0.2.56;
++				MARKETING_VERSION = 0.2.57;
  				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
  				MTL_FAST_MATH = YES;
 diff --git a/DouTV/DouTVApp.swift b/DouTV/DouTVApp.swift

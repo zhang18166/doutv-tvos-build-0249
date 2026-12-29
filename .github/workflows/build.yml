@@ -1,7 +1,7 @@
 name: Build tvOS
 on:
   push:
-    paths: ['CorgiShelf/**','.github/workflows/build.yml','tv.patch','Shelf.png','Corgi.png','Icon.swift','verify.py']
+    paths: ['CorgiShelf/**','.github/workflows/build.yml','tv.patch','Shelf.png','OceanSky.png','Corgi.png','Icon.swift','verify.py']
     branches: [main]
   workflow_dispatch:
 permissions: {contents: read}
@@ -31,6 +31,7 @@ jobs:
             export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
           fi
           echo '22f509d18ebe5c616ec3dd88b5cb6bb9ee3bccd31f45986804bcdca3b3a28fdf  Shelf.png' | (cd "$out" && shasum -a 256 -c -)
+          echo '0a40389bf9cdf388de9ea9182c65e035267e241e8e86747602c1259656ec0adb  OceanSky.png' | (cd "$out" && shasum -a 256 -c -)
           git apply "$out/tv.patch"
           cp -R "$out/CorgiShelf" .
           python3 "$out/verify.py"
@@ -43,7 +44,7 @@ jobs:
           app="$tmp/Derived/Build/Products/Release-appletvos/DouTV.app"
           test -x "$app/DouTV"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = app.doutv.client
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = 0.2.56
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = 0.2.57
           xcrun lipo "$app/DouTV" -verify_arch arm64
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundlePrimaryIcon' "$app/Info.plist")" = "App Icon"
           test "$(/usr/libexec/PlistBuddy -c 'Print :TVTopShelfImage:TVTopShelfPrimaryImageWide' "$app/Info.plist")" = "DouShelf55Wide"
@@ -62,23 +63,25 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPrincipalClass' "$plugin/Info.plist")" = CorgiShelf.ContentProvider
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plugin/Info.plist")" = app.doutv.client.CorgiShelf
           test -x "$plugin/CorgiShelf"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = 59
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plugin/Info.plist")" = 59
           xcrun lipo "$plugin/CorgiShelf" -verify_arch arm64
-          for asset in CorgiSeaHD CorgiSeaUHD; do
+          for asset in CorgiSkyHD CorgiSkyUHD; do
             test -s "$plugin/$asset.png"
           done
-          echo "Verified arm64 Top Shelf extension and both local cards"
+          echo "Verified arm64 full-screen Top Shelf extension and both local images"
           mkdir "$tmp/Payload"
           cp -R "$app" "$tmp/Payload/"
           cd "$out"
-          ditto -c -k --keepParent "$tmp/Payload" DouTV-0.2.56-unsigned.ipa
-          shasum -a 256 DouTV-0.2.56-unsigned.ipa > SHA256SUMS
+          ditto -c -k --keepParent "$tmp/Payload" DouTV-0.2.57-unsigned.ipa
+          shasum -a 256 DouTV-0.2.57-unsigned.ipa > SHA256SUMS
           cat SHA256SUMS
       - name: Save unsigned application
         uses: actions/upload-artifact@v4
         with:
           name: DouTV-tvOS
           path: |
-            DouTV-0.2.56-unsigned.ipa
+            DouTV-0.2.57-unsigned.ipa
             SHA256SUMS
           if-no-files-found: error
           retention-days: 1
