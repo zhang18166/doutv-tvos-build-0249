@@ -1739,7 +1739,7 @@ index bde9c18..2ae5342 100644
      }
  }
 diff --git a/DouTV/TVFeedScreen.swift b/DouTV/TVFeedScreen.swift
-index 304fc5c..cf67a39 100644
+index 304fc5c..8ed9397 100644
 --- a/DouTV/TVFeedScreen.swift
 +++ b/DouTV/TVFeedScreen.swift
 @@ -50,4 +50,10 @@ struct TVFeedScreen: View {
@@ -2345,6 +2345,13 @@ index 304fc5c..cf67a39 100644
 +            returnToVideo(showHint: false)
          }
      }
+@@ -2303,5 +2398,5 @@ private enum TVProgressChromeMetrics {
+     static let thumbSize: CGFloat = 14
+     static let statusSpacing: CGFloat = 16
+-    static let bottomPadding: CGFloat = 32
++    static let bottomPadding: CGFloat = 68
+ }
+ 
 diff --git a/DouTV/TVLoginView.swift b/DouTV/TVLoginView.swift
 index 276ff3f..c70e49d 100644
 --- a/DouTV/TVLoginView.swift
