@@ -976,7 +976,7 @@ index 5b742ec..0e1c6a2 100644
          do {
              do {
 diff --git a/DouTV/FeedViewModel.swift b/DouTV/FeedViewModel.swift
-index 1b57880..8bef300 100644
+index 1b57880..4a72fa5 100644
 --- a/DouTV/FeedViewModel.swift
 +++ b/DouTV/FeedViewModel.swift
 @@ -1,3 +1,4 @@
@@ -1273,7 +1273,7 @@ index 1b57880..8bef300 100644
          showToast("清晰度已设为\(quality.title)")
      }
  
-@@ -1391,23 +1543,31 @@ final class FeedViewModel: ObservableObject {
+@@ -1391,40 +1543,61 @@ final class FeedViewModel: ObservableObject {
  
      func toggleLike() {
          guard let item = current else { return }
@@ -1307,7 +1307,37 @@ index 1b57880..8bef300 100644
              }
          }
      }
-@@ -1483,25 +1643,33 @@ final class FeedViewModel: ObservableObject {
+ 
++    // A library snapshot can predate an explicit local action.
++    private var localBookmarkState: [String: Bool] = [:]
++    private var pendingBookmarks: Set<String> = []
++
+     func toggleCollect() {
+         guard let item = current else { return }
++        guard !pendingBookmarks.contains(item.id) else { return }
++        let scope = cacheScope
++        let previous = localBookmarkState[item.id]
+         let wanted = !collected.contains(item.id)
++        localBookmarkState[item.id] = wanted
+         if wanted {
+             collected.insert(item.id)
+         } else {
+             collected.remove(item.id)
+         }
+         guard !usesFixture else { return }
++        pendingBookmarks.insert(item.id)
+         Task {
++            defer { if scope == cacheScope { pendingBookmarks.remove(item.id) } }
++            guard scope == cacheScope else { return }
+             do {
+                 try await client.setCollected(item, collected: wanted)
+             } catch {
++                guard scope == cacheScope else { return }
++                localBookmarkState[item.id] = previous
+                 if wanted {
+                     collected.remove(item.id)
+                 } else {
+@@ -1483,25 +1656,33 @@ final class FeedViewModel: ObservableObject {
          }
      }
  
@@ -1351,7 +1381,7 @@ index 1b57880..8bef300 100644
          }
          let cached = commentMemory[cacheKey]
          if reset, let cached {
-@@ -1565,6 +1733,7 @@ final class FeedViewModel: ObservableObject {
+@@ -1565,6 +1746,7 @@ final class FeedViewModel: ObservableObject {
              rememberComments(cacheKey)
          } catch {
              guard
@@ -1359,7 +1389,7 @@ index 1b57880..8bef300 100644
                  generation == commentRequestGeneration,
                  current?.id == itemID,
                  requestedScope == cacheScope
-@@ -1777,23 +1946,13 @@ final class FeedViewModel: ObservableObject {
+@@ -1777,23 +1959,13 @@ final class FeedViewModel: ObservableObject {
          }
      }
  
@@ -1388,7 +1418,7 @@ index 1b57880..8bef300 100644
          if !force, danmakuLoading, danmakuLoadingItemID == item.id {
              return
          }
-@@ -1863,39 +2022,35 @@ final class FeedViewModel: ObservableObject {
+@@ -1863,39 +2035,35 @@ final class FeedViewModel: ObservableObject {
          initialEndMilliseconds: Int
      ) {
          guard initialEndMilliseconds < totalMilliseconds else { return }
@@ -1451,7 +1481,7 @@ index 1b57880..8bef300 100644
                  }
              }
          }
-@@ -1904,10 +2059,9 @@ final class FeedViewModel: ObservableObject {
+@@ -1904,10 +2072,9 @@ final class FeedViewModel: ObservableObject {
      private func mergeDanmaku(_ batch: [DouyinDanmakuItem]) {
          guard !batch.isEmpty else { return }
          var seen = Set(danmakuItems.map(\.id))
@@ -1465,7 +1495,7 @@ index 1b57880..8bef300 100644
      }
  
      private func nextDanmakuWindowStart(
-@@ -1925,70 +2079,6 @@ final class FeedViewModel: ObservableObject {
+@@ -1925,70 +2092,6 @@ final class FeedViewModel: ObservableObject {
          )
      }
  
@@ -1536,7 +1566,18 @@ index 1b57880..8bef300 100644
      func selectSearchScope(_ scope: DouyinSearchScope) {
          guard searchScope != scope else { return }
          searchScope = scope
-@@ -3242,6 +3332,7 @@ final class FeedViewModel: ObservableObject {
+@@ -2602,6 +2705,10 @@ final class FeedViewModel: ObservableObject {
+         selectedChannel = .recommended
+         currentLiveRoom = nil
+         sequence = FeedSequencer(items: items, currentID: item.id)
++        if kind == .collections {
++            collected.formUnion(items.map(\.id).filter { localBookmarkState[$0] != false })
++        }
++        persistLikeState()
+         preserveSequenceOnNextRecommendationSelection = true
+         loadPlayback(
+             item,
+@@ -3242,6 +3349,7 @@ final class FeedViewModel: ObservableObject {
      }
  
      func pauseForInactivity() {
@@ -1544,7 +1585,7 @@ index 1b57880..8bef300 100644
          recommendationSeenHistory.flush()
          cancelUpcomingMediaPrefetch()
          shouldResumeAfterInactivity = playback.isPlaying
-@@ -3252,6 +3343,7 @@ final class FeedViewModel: ObservableObject {
+@@ -3252,6 +3360,7 @@ final class FeedViewModel: ObservableObject {
      }
  
      func beginCover() {
@@ -1552,7 +1593,7 @@ index 1b57880..8bef300 100644
          cancelUpcomingMediaPrefetch()
          shouldResumeAfterInactivity = playback.isPlaying
          playback.pause()
-@@ -3283,6 +3375,7 @@ final class FeedViewModel: ObservableObject {
+@@ -3283,6 +3392,7 @@ final class FeedViewModel: ObservableObject {
      }
  
      func setFeedPresentationActive(_ active: Bool) {
@@ -1560,7 +1601,20 @@ index 1b57880..8bef300 100644
          feedPresentationActive = active
          if active {
              scheduleLiveMetadataPrewarm()
-@@ -3525,11 +3618,15 @@ final class FeedViewModel: ObservableObject {
+@@ -3514,7 +3624,11 @@ final class FeedViewModel: ObservableObject {
+     private func persistLikeState() {
+         guard let item = current else { return }
+         if (item.userDigged ?? 0) == 1 { liked.insert(item.id) }
+-        if (item.isCollect ?? 0) == 1 { collected.insert(item.id) }
++        if let changed = localBookmarkState[item.id] {
++            if changed { collected.insert(item.id) } else { collected.remove(item.id) }
++        } else if item.isCollect == 1 {
++            collected.insert(item.id)
++        }
+     }
+ 
+     private func loadPlayback(
+@@ -3525,11 +3639,15 @@ final class FeedViewModel: ObservableObject {
          previousItem: FeedItem? = nil,
          previousItemCompleted: Bool = false
      ) {
@@ -1576,7 +1630,7 @@ index 1b57880..8bef300 100644
          if loadedDanmakuItemID != item.id {
              danmakuLoadGeneration &+= 1
              danmakuWindowTask?.cancel()
-@@ -3549,7 +3646,7 @@ final class FeedViewModel: ObservableObject {
+@@ -3549,7 +3667,7 @@ final class FeedViewModel: ObservableObject {
              maxResolution: videoQuality.maxResolution
          )
          let sourceURL = playbackURLs.first
@@ -1585,7 +1639,7 @@ index 1b57880..8bef300 100644
          prefetchUpcomingMedia()
          playback.load(
              item,
-@@ -3588,13 +3685,13 @@ final class FeedViewModel: ObservableObject {
+@@ -3588,13 +3706,13 @@ final class FeedViewModel: ObservableObject {
      }
  
      private func upcomingPlaybackSources(
@@ -1602,7 +1656,7 @@ index 1b57880..8bef300 100644
                      return nil
                  }
                  return PlaybackSource(itemID: item.id, url: url)
-@@ -3611,7 +3708,8 @@ final class FeedViewModel: ObservableObject {
+@@ -3611,7 +3729,8 @@ final class FeedViewModel: ObservableObject {
  
      private func prefetchUpcomingMedia() {
          cancelUpcomingMediaPrefetch()
@@ -1612,6 +1666,15 @@ index 1b57880..8bef300 100644
          guard !items.isEmpty else { return }
          mediaPrefetchTask = Task { [weak self] in
              for item in items {
+@@ -3799,6 +3918,8 @@ final class FeedViewModel: ObservableObject {
+     }
+ 
+     private func clearProfileLibraryState(removeCache: Bool = true) {
++        localBookmarkState.removeAll()
++        pendingBookmarks.removeAll()
+         libraryItems.removeAll()
+         libraryLoading.removeAll()
+         libraryErrors.removeAll()
 diff --git a/DouTV/Info.plist b/DouTV/Info.plist
 index edde787..f67c55e 100644
 --- a/DouTV/Info.plist
