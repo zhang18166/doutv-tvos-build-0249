@@ -304,7 +304,7 @@ jobs:
                     config["NSExtensionPointIdentifier"] as? String == "com.apple.tv-top-shelf",
                     config["NSExtensionPrincipalClass"] as? String == "CorgiShelf.ContentProvider",
                     let content = ContentProvider.banner(in: plugin), content.style == .actions, content.items.count == 1,
-                    let card = content.items.first, card.identifier == "doutv.home.corgi.sky.67", card.displayAction != nil, card.playAction != nil else {
+                    let card = content.items.first, card.identifier == "doutv.home.corgi.sky.68", card.displayAction != nil, card.playAction != nil else {
                   preconditionFailure("Top Shelf bundle or item missing")
               }
               let sizes: [(TVTopShelfItem.ImageTraits, Int)] = [(.screenScale1x,1), (.screenScale2x,2)]
@@ -509,6 +509,66 @@ jobs:
           }
           
           """)
+          tests.write_text(tests.read_text()+r"""
+          extension FeedViewModelTests {
+              @MainActor func testLive68Routes() throws {
+                  let a = LiveRoute68.candidates(["HD1":"https://example.invalid/hd","HD1|b":"https://example.invalid/backup","SD1":"https://example.invalid/sd","SD2":"https://example.invalid/sd","LD":"https://example.invalid/hd?sign=x","BAD":"file:///tmp/x"])
+                  XCTAssertEqual(a.map(\.key),["HD1","HD1|b","SD1"])
+                  XCTAssertEqual(LiveRoute68.plan(a,quality:"",pin:"HD1|b",auto:true).map(\.key),["HD1|b","HD1","SD1"])
+                  XCTAssertEqual(LiveRoute68.plan(a,quality:"HD1",pin:nil,auto:true).count,2)
+                  XCTAssertEqual(LiveRoute68.plan(a,quality:"missing",pin:nil,auto:false).count,1)
+                  XCTAssertTrue(LiveRoute68.plan([],quality:"",pin:nil,auto:true).isEmpty)
+              }
+              @MainActor func testLive68Chat() throws {
+                  var p = LivePrefs68()
+                  p.keywords = "ads，测试"
+                  let rows = ["送出","进入","礼物真好看","礼物 真好看","ADs","测试","你好"].enumerated().map { i,s in
+                      LiveChatMessage(id:String(i),author:"a",text:s,kind:i==0 ? "gift" : i==1 ? "event" : "text")
+                  }
+                  XCTAssertEqual(p.filter(rows).map(\.id),["2","6"])
+                  p.hideRepeat = false
+                  p.hideEntry = false
+                  p.hideGifts = false
+                  XCTAssertEqual(p.filter(rows).count,5)
+                  XCTAssertEqual(try JSONDecoder().decode(LivePrefs68.self,from:JSONEncoder().encode(p)),p)
+                  XCTAssertEqual(LivePlaybackControlFocusRouter.move(from:.playPause,direction:.down,available:[.playPause,.chat,.browse,.settings]),.settings)
+              }
+              @MainActor func testLive68Intent() async throws {
+                  let model = FeedViewModel(usesFixture:true)
+                  let c = model.playback
+                  let room = DouyinLiveRoom(id:"test",webRID:"",title:"",owner:"",avatar:nil,cover:nil,viewers:"",likes:nil,hls:["HD1":"https://example.invalid/hd"])
+                  model.playLive(room)
+                  try await Task.sleep(for:.milliseconds(100))
+                  c.pause()
+                  c.stalled68()
+                  XCTAssertNil(c.playbackError)
+                  c.togglePlayback()
+                  c.stalled68()
+                  XCTAssertNotNil(c.playbackError)
+                  model.playLive(room)
+                  try await Task.sleep(for:.milliseconds(100))
+                  XCTAssertNil(c.playbackError)
+              }
+          }
+
+          extension FeedViewModelTests {
+              @MainActor func testLive68ControllerReset() async {
+                  let c = PlaybackController()
+                  let room = DouyinLiveRoom(id:"room",webRID:"",title:"",owner:"",avatar:nil,cover:nil,viewers:"",likes:nil,hls:["HD1":"https://example.invalid/hd"])
+                  c.loadLive(room)
+                  c.pause()
+                  c.stalled68()
+                  XCTAssertNil(c.playbackError)
+                  c.togglePlayback()
+                  c.stalled68()
+                  XCTAssertNotNil(c.playbackError)
+                  c.loadLive(room)
+                  XCTAssertNil(c.playbackError)
+                  c.pause()
+              }
+          }
+
+          """)
           PY
           xcodebuild -version
           xcrun simctl list runtimes
@@ -516,8 +576,13 @@ jobs:
           xcrun simctl boot "$sim"
           xcrun simctl bootstatus "$sim" &
           rc=0
-          targets=(-only-testing:DouTVTests/FeedViewModelTests/testRealLayers66 -only-testing:DouTVTests/FeedViewModelTests/testDenseBounds66 -only-testing:DouTVTests/FeedViewModelTests/testV2CaptionMatrix -only-testing:DouTVTests/FeedViewModelTests/testResourceState66 -only-testing:DouTVTests/FeedViewModelTests/testRapidSwitch66 -only-testing:DouTVTests/FeedViewModelTests/testV2ReloadGeneration -only-testing:DouTVTests/FeedViewModelTests/testMemoryWarningCancelsPreloadedPlayers -only-testing:DouTVTests/FeedViewModelTests/testAuthorPlaybackRestoresUnderlyingFeed -only-testing:DouTVTests/FeedViewModelTests/testDecode66 -only-testing:DouTVTests/FeedViewModelTests/testEviction66)
-          xcodebuild test -derivedDataPath "$tmp/dd" -project DouTV.xcodeproj -scheme DouTV -configuration Debug -destination "platform=tvOS Simulator,id=$sim" -parallel-testing-enabled NO "${targets[@]}" -resultBundlePath "$tmp/Tests.xcresult" 2>&1 | grep -E "error:|Test Case|XCTAssert|^Test Suite|^Testing|t =|FAILED|SUCCEEDED" || rc=$?
+          targets=(-only-testing:DouTVTests/FeedViewModelTests/testLiveEnterStreamsSelectsHLSURLs -only-testing:DouTVTests/FeedViewModelTests/testLiveRoomOrdersDistinctHLSFallbacks -only-testing:DouTVTests/FeedViewModelTests/testFixtureLiveChatHasMessagesAvailableToTheSidePanel -only-testing:DouTVTests/FeedViewModelTests/testLivePlaybackStartsWithPlayerFocusAndHiddenControls -only-testing:DouTVTests/FeedViewModelTests/testLive68Intent -only-testing:DouTVTests/FeedViewModelTests/testLive68ControllerReset -only-testing:DouTVTests/FeedViewModelTests/testLive68Routes -only-testing:DouTVTests/FeedViewModelTests/testLive68Chat -only-testing:DouTVUITests/DouTVUITests/testLivePlaybackFailureHidesChatActionAndFocusesRetry -only-testing:DouTVUITests/DouTVUITests/testLiveReadyBufferingDoesNotShowInitialLoader -only-testing:DouTVUITests/DouTVUITests/testLive68Settings)
+          xcodebuild test -derivedDataPath "$tmp/dd" -project DouTV.xcodeproj -scheme DouTV -configuration Debug -destination "platform=tvOS Simulator,id=$sim" -parallel-testing-enabled NO "${targets[@]}" -resultBundlePath "$tmp/Tests.xcresult" 2>&1 | grep -E "error:|Test Case|XCTAssert|Fatal error|uncaught exception|reason:|SIGABRT|Assertion failed|Could not cast|^Test Suite|^Testing|t =|FAILED|SUCCEEDED" || rc=$?
+          if [ "$rc" != 0 ]; then
+            xcrun xcresulttool export diagnostics --path "$tmp/Tests.xcresult" --output-path "$tmp/diag" || true
+            find "$tmp/diag" "$HOME/Library/Logs/DiagnosticReports" -name 'DouTV*.ips' -exec grep -E '"(exception|termination|asi|faultingThread|lastExceptionBacktrace|triggered)" *:' {} \; | cut -c1-2000 | head -16 || true
+          fi
+
           xcrun xcresulttool get test-results summary --path "$tmp/Tests.xcresult"
 
           xcrun xcresulttool export attachments --path "$tmp/Tests.xcresult" --output-path "$out/previews"

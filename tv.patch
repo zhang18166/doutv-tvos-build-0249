@@ -1,5 +1,5 @@
 diff --git a/DouTV.xcodeproj/project.pbxproj b/DouTV.xcodeproj/project.pbxproj
-index c8c419e..543ef08 100644
+index c8c419e..a08b2ee 100644
 --- a/DouTV.xcodeproj/project.pbxproj
 +++ b/DouTV.xcodeproj/project.pbxproj
 @@ -5,6 +5,58 @@
@@ -27,11 +27,11 @@ index c8c419e..543ef08 100644
 +		AA56B0000000000000000020 = {isa = XCBuildConfiguration; buildSettings = {
 +                APPLICATION_EXTENSION_API_ONLY = YES;
 +                CODE_SIGN_STYLE = Automatic;
-+                CURRENT_PROJECT_VERSION = 67;
++                CURRENT_PROJECT_VERSION = 68;
 +                GENERATE_INFOPLIST_FILE = NO;
 +                INFOPLIST_FILE = CorgiShelf/Info.plist;
 +                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
-+                MARKETING_VERSION = 0.2.60;
++                MARKETING_VERSION = 0.2.61;
 +                PRODUCT_BUNDLE_IDENTIFIER = app.doutv.client.CorgiShelf;
 +                PRODUCT_NAME = "$(TARGET_NAME)";
 +                SDKROOT = appletvos;
@@ -44,11 +44,11 @@ index c8c419e..543ef08 100644
 +		AA56B0000000000000000021 = {isa = XCBuildConfiguration; buildSettings = {
 +                APPLICATION_EXTENSION_API_ONLY = YES;
 +                CODE_SIGN_STYLE = Automatic;
-+                CURRENT_PROJECT_VERSION = 67;
++                CURRENT_PROJECT_VERSION = 68;
 +                GENERATE_INFOPLIST_FILE = NO;
 +                INFOPLIST_FILE = CorgiShelf/Info.plist;
 +                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
-+                MARKETING_VERSION = 0.2.60;
++                MARKETING_VERSION = 0.2.61;
 +                PRODUCT_BUNDLE_IDENTIFIER = app.doutv.client.CorgiShelf;
 +                PRODUCT_NAME = "$(TARGET_NAME)";
 +                SDKROOT = appletvos;
@@ -135,7 +135,7 @@ index c8c419e..543ef08 100644
  				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 51;
-+				CURRENT_PROJECT_VERSION = 67;
++				CURRENT_PROJECT_VERSION = 68;
  				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
  				DEVELOPMENT_TEAM = "";
  				ENABLE_NS_ASSERTIONS = NO;
@@ -144,7 +144,7 @@ index c8c419e..543ef08 100644
  				GCC_WARN_UNUSED_FUNCTION = YES;
  				GCC_WARN_UNUSED_VARIABLE = YES;
 -				MARKETING_VERSION = 0.2.49;
-+				MARKETING_VERSION = 0.2.60;
++				MARKETING_VERSION = 0.2.61;
  				MTL_ENABLE_DEBUG_INFO = NO;
  				MTL_FAST_MATH = YES;
  				OTHER_SWIFT_FLAGS = "$(inherited) -file-prefix-map $(HOME)=~ -debug-prefix-map $(HOME)=~";
@@ -153,7 +153,7 @@ index c8c419e..543ef08 100644
  				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 51;
-+				CURRENT_PROJECT_VERSION = 67;
++				CURRENT_PROJECT_VERSION = 68;
  				DEBUG_INFORMATION_FORMAT = dwarf;
  				DEVELOPMENT_TEAM = "";
  				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -162,7 +162,7 @@ index c8c419e..543ef08 100644
  				GCC_WARN_UNUSED_FUNCTION = YES;
  				GCC_WARN_UNUSED_VARIABLE = YES;
 -				MARKETING_VERSION = 0.2.49;
-+				MARKETING_VERSION = 0.2.60;
++				MARKETING_VERSION = 0.2.61;
  				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
  				MTL_FAST_MATH = YES;
  				ONLY_ACTIVE_ARCH = YES;
@@ -235,7 +235,7 @@ index cff8c30..2e889b4 100644
 +    }
 +}
 diff --git a/DouTV/DouyinClient.swift b/DouTV/DouyinClient.swift
-index 13ba183..c4a2fbe 100644
+index 13ba183..0daa717 100644
 --- a/DouTV/DouyinClient.swift
 +++ b/DouTV/DouyinClient.swift
 @@ -1,4 +1,5 @@
@@ -367,7 +367,71 @@ index 13ba183..c4a2fbe 100644
      }
  }
  
-@@ -4483,7 +4510,7 @@ private struct RawAweme: Decodable {
+@@ -4235,7 +4262,7 @@ struct DouyinLiveEnterStreams: Equatable {
+         let sdkData = dictionary(
+             dictionary(pull?["stream_data"])?["data"]
+         )
+-        for (name, group) in sdkData ?? [:] where name != "ao" {
++        for (name, group) in (sdkData ?? [:]).sorted(by: { $0.key < $1.key }) where name != "ao" {
+             guard let qualities = group as? [String: Any] else { continue }
+             for (quality, rawStream) in qualities {
+                 guard
+@@ -4254,7 +4281,11 @@ struct DouyinLiveEnterStreams: Equatable {
+                     ?? Double(params["vbitrate"] as? String ?? "")
+                     ?? 0
+                 if (codec == "h264" || codec == "avc"), bitrate > 0 {
+-                    avcHLS[quality] = hlsURL
++                    if avcHLS[quality] == nil {
++                        avcHLS[quality] = hlsURL
++                    } else if avcHLS[quality] != hlsURL {
++                        avcHLS[quality+"|"+name] = hlsURL
++                    }
+                 }
+             }
+         }
+@@ -4298,7 +4329,8 @@ actor DouyinLiveStreamResolver {
+         session = URLSession(configuration: configuration)
+     }
+ 
+-    func resolve(_ room: DouyinLiveRoom) async -> DouyinLiveRoom? {
++    func resolve(_ room: DouyinLiveRoom, force: Bool = false, onStop: (@Sendable (String) async -> Void)? = nil) async -> DouyinLiveRoom? {
++        if force { cached.removeValue(forKey:room.webRID) }
+         guard !room.webRID.isEmpty else { return nil }
+         if let cached = cached[room.webRID],
+            Date().timeIntervalSince(cached.date) < 300 {
+@@ -4312,8 +4344,23 @@ actor DouyinLiveStreamResolver {
+             guard let data = await enter(webRID: room.webRID, ttwid: token) else {
+                 continue
+             }
++            if Task.isCancelled {return nil}
++            if let root = try? JSONSerialization.jsonObject(with:data) as? [String:Any] {
++                let payload = root["data"] as? [String:Any]
++                let status = (payload?["data"] as? [[String:Any]])?.first?["status"] as? Int
++                if status == 4 {
++                    await onStop?("主播已下播，请返回频道")
++                    return nil
++                }
++                let message = root["status_msg"] as? String ?? ""
++                if message.contains("无权限") || message.contains("没有权限") || message.contains("需要登录") {
++                    await onStop?("当前账号无法观看此直播，请检查登录和观看权限")
++                    return nil
++                }
++            }
+             if let streams = DouyinLiveEnterStreams.parse(data) {
+                 let upgraded = room.replacingHLS(streams.hls)
++                guard !Task.isCancelled else { return nil }
+                 cached[room.webRID] = (upgraded, Date())
+                 if cached.count > 100 {
+                     cached = cached.filter {
+@@ -4406,6 +4453,7 @@ struct DouyinLiveChatSeed: Decodable, Equatable, Sendable {
+     let id: String
+     let author: String
+     let text: String
++    var kind: String? = nil
+ }
+ 
+ private struct RawFeedPage: Decodable {
+@@ -4483,7 +4531,7 @@ private struct RawAweme: Decodable {
                  following: author?.following ?? 0,
                  likes: author?.likes ?? 0,
                  works: author?.works ?? 0,
@@ -376,7 +440,7 @@ index 13ba183..c4a2fbe 100644
              ),
              stats: FeedStats(
                  digg: statistics?.digg ?? 0,
-@@ -4589,6 +4616,8 @@ private struct RawAuthor: Decodable {
+@@ -4589,6 +4637,8 @@ private struct RawAuthor: Decodable {
      let avatar: RawURLList?
      let secUid: String?
      let uid: FlexID?
@@ -385,7 +449,7 @@ index 13ba183..c4a2fbe 100644
      let signature: String?
      let cover: RawURLList?
      let followers: Int?
-@@ -4599,6 +4628,8 @@ private struct RawAuthor: Decodable {
+@@ -4599,6 +4649,8 @@ private struct RawAuthor: Decodable {
  
      enum CodingKeys: String, CodingKey {
          case name = "nickname"
@@ -394,7 +458,7 @@ index 13ba183..c4a2fbe 100644
          case avatar = "avatar_thumb"
          case secUid = "sec_uid"
          case uid
-@@ -4748,3 +4779,46 @@ struct FlexID: Decodable {
+@@ -4748,3 +4800,147 @@ struct FlexID: Decodable {
          }
      }
  }
@@ -439,6 +503,107 @@ index 13ba183..c4a2fbe 100644
 +        guard !retired else { return }
 +        let status = SecItemDelete(query(key) as CFDictionary)
 +        if status != errSecSuccess && status != errSecItemNotFound { failed = true }
++    }
++}
++
++struct LiveRoute68: Identifiable, Hashable {
++    let key: String
++    let url: URL
++    var id: String { key }
++    var quality: String { String(key.prefix { $0 != "|" }) }
++    var rank: Int {
++        switch quality.uppercased() {
++        case "ORIGION","ORIGIN","OD","ORIGINAL": return 5000
++        case "FULL_HD1","UHD","FHD","FULL_HD": return 1080
++        case "HD1","HD": return 720
++        case "SD1","SD": return 540
++        case "SD2","LD": return 360
++        default: return Int(quality.filter(\.isNumber)) ?? 0
++        }
++    }
++    var title: String {
++        switch rank {
++        case 5000: return "原画"
++        case 1080: return "超清 · \(quality)"
++        case 720: return "高清 · \(quality)"
++        case 540: return "标清 · \(quality)"
++        case 360: return "流畅 · \(quality)"
++        default: return quality
++        }
++    }
++    static func candidates(_ map: [String:String]) -> [Self] {
++        var seen = Set<String>()
++        var all = [Self]()
++        for (key,value) in map {
++            guard !key.isEmpty, let url = URL(string:value), url.host != nil,
++                  ["https","http"].contains(url.scheme?.lowercased() ?? "") else { continue }
++            all.append(Self(key:key,url:url))
++        }
++        return all.sorted { a,b in
++            a.rank == b.rank ? a.key < b.key : a.rank > b.rank
++        }.filter { route in
++            guard var parts = URLComponents(url:route.url,resolvingAgainstBaseURL:false) else {return false}
++            let signatures:Set<String> = ["sign","signature","token","expires","expire","auth_key","wssecret","wstime"]
++            let keep = parts.queryItems?.filter { !signatures.contains($0.name.lowercased()) } ?? []
++            parts.queryItems = keep.isEmpty ? nil : keep
++            parts.fragment = nil
++            return seen.insert(parts.string ?? route.url.absoluteString).inserted
++        }
++    }
++    static func plan(_ all:[Self], quality:String, pin:String?, auto:Bool) -> [Self] {
++        let q = all.contains { $0.quality == quality } ? quality : ""
++        let allowed = q.isEmpty ? all : all.filter { $0.quality == q }
++        var result = allowed
++        if let chosen = allowed.first(where: { $0.key == pin }) {
++            result = [chosen] + allowed.filter { $0.key != pin && $0.quality == chosen.quality }
++                + allowed.filter { $0.quality != chosen.quality }
++        }
++        return auto ? result : Array(result.prefix(1))
++    }
++}
++
++extension DouyinLiveRoom {
++    var routes68: [LiveRoute68] { LiveRoute68.candidates(hls) }
++}
++
++struct LivePrefs68: Codable, Equatable {
++    var quality = ""
++    var auto = true
++    var captions = true
++    var points = 32
++    var lanes = 2
++    var speed = 100
++    var opacity = 80
++    var bottom = false
++    var hideGifts = true
++    var hideEntry = true
++    var hideRepeat = true
++    var keywords = ""
++    var diagnostics = 0
++    var clean = false
++    var timer = 0
++    static let key = "tv.live.options.68"
++    static func read() -> Self {
++        guard let data = UserDefaults.standard.data(forKey:key),
++              let result = try? JSONDecoder().decode(Self.self,from:data) else { return Self() }
++        return result
++    }
++    func save() {
++        if let data = try? JSONEncoder().encode(self) { UserDefaults.standard.set(data,forKey:Self.key) }
++    }
++    func filter(_ items:[LiveChatMessage]) -> [LiveChatMessage] {
++        let words = keywords.components(separatedBy:CharacterSet(charactersIn:",，、;；\n"))
++            .map { $0.trimmingCharacters(in:.whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty }
++        var recent = [String]()
++        return items.filter { m in
++            guard !(hideGifts && m.kind == "gift"), !(hideEntry && m.kind == "event") else {return false}
++            let normalized = m.text.lowercased().filter { !$0.isWhitespace }
++            if words.contains(where: { (m.author + " " + m.text).lowercased().contains($0) }) {return false}
++            if hideRepeat && recent.contains(normalized) {return false}
++            recent.append(normalized)
++            if recent.count>12 {recent.removeFirst()}
++            return true
++        }
 +    }
 +}
 diff --git a/DouTV/DouyinLoginCoordinator.swift b/DouTV/DouyinLoginCoordinator.swift
@@ -800,7 +965,7 @@ index cedff37..7affef8 100644
              return LoginResponse(
                  status: http.statusCode,
 diff --git a/DouTV/DouyinScripts.swift b/DouTV/DouyinScripts.swift
-index 2f09380..781f639 100644
+index 2f09380..8acea41 100644
 --- a/DouTV/DouyinScripts.swift
 +++ b/DouTV/DouyinScripts.swift
 @@ -99,6 +99,7 @@ enum DouyinScripts {
@@ -824,6 +989,20 @@ index 2f09380..781f639 100644
          offset: (item.offset_time || 0) / 1000
        }));
      return JSON.stringify({
+@@ -1680,7 +1687,12 @@ enum DouyinScripts {
+           ? text.slice(separator + 1).trim()
+           : text;
+         if (!body) continue;
+-        items.push({ id, author, text: body });
++        const tag = String(node.className) + ' ' + String(node.dataset.e2e || '');
++        const gift = /gift[-_]|[-_]gift/i.test(tag) || node.querySelector('[data-e2e="gift-message"]') ||
++          (!author && /送出(了)?\s*\S+\s*[x×]\s*\d+$/i.test(body));
++        const event = /system-message|enter-message|room-notice/i.test(tag) ||
++          (!author && /(进入了直播间|加入了直播间|关注了主播|为主播点了赞)$/.test(body));
++        items.push({ id, author, text: body, kind: gift ? 'gift' : event ? 'event' : 'text' });
+       }
+       window.__doutvLiveChatSequence = seq;
+       return JSON.stringify(items.slice(-30));
 diff --git a/DouTV/DouyinSession.swift b/DouTV/DouyinSession.swift
 index 9521e4b..2e11304 100644
 --- a/DouTV/DouyinSession.swift
@@ -976,7 +1155,7 @@ index 5b742ec..0e1c6a2 100644
          do {
              do {
 diff --git a/DouTV/FeedViewModel.swift b/DouTV/FeedViewModel.swift
-index 1b57880..4a72fa5 100644
+index 1b57880..d966480 100644
 --- a/DouTV/FeedViewModel.swift
 +++ b/DouTV/FeedViewModel.swift
 @@ -1,3 +1,4 @@
@@ -1004,7 +1183,34 @@ index 1b57880..4a72fa5 100644
      @Published private(set) var danmakuError: String?
      @Published private(set) var searchResults: [FeedItem] = []
      @Published private(set) var searchLoading = false
-@@ -107,7 +103,103 @@ final class FeedViewModel: ObservableObject {
+@@ -93,7 +89,25 @@ final class FeedViewModel: ObservableObject {
+     @Published private(set) var followedLiveRooms: [DouyinLiveRoom] = []
+     @Published private(set) var followedLiveLoading = false
+     @Published private(set) var currentLiveRoom: DouyinLiveRoom?
+-    @Published private(set) var liveChatMessages: [LiveChatMessage] = []
++    @Published var prefs68 = LivePrefs68.read() {
++        didSet { prefs68.save(); playback.allowFallback68 = prefs68.auto; visible68 = prefs68.filter(liveChatMessages) }
++    }
++    @Published var metrics68 = ""
++    @Published var refreshing68 = false
++    @Published var sleep68: Date?
++    private var source68: URL?
++    private var last68 = -1.0
++    private var ticks68 = 0
++    private var forced68 = false
++    private var weak68 = false
++    private var stable68 = 0
++    private var switched68 = 0
++    private var monitorTask68:Task<Void,Never>?
++    private var elapsed68 = 0
++    private var totalWait68 = 0
++    private var first68:Double?
++    private(set) var visible68:[LiveChatMessage] = []
++    @Published private(set) var liveChatMessages: [LiveChatMessage] = [] { didSet {visible68 = prefs68.filter(liveChatMessages)} }
+     @Published private(set) var liveChatLoading = false
+     @Published private(set) var liveChatPosting = false
+     @Published private(set) var liveChatError: String?
+@@ -107,7 +121,103 @@ final class FeedViewModel: ObservableObject {
      @Published var playbackRate: Float = 1
      @Published private(set) var isMuted = false
      @Published private(set) var startsMuted = false
@@ -1108,7 +1314,7 @@ index 1b57880..4a72fa5 100644
      @Published private(set) var watchLaterMutatingItemID: String?
      @Published private(set) var videoQuality: FeedVideoQuality = .auto
      @Published private(set) var ambientEnabled = true
-@@ -165,7 +257,6 @@ final class FeedViewModel: ObservableObject {
+@@ -165,7 +275,6 @@ final class FeedViewModel: ObservableObject {
      private var hotSearchLoaded = false
      private var searchRequestGeneration = 0
      private var loadedSearchScopes: Set<DouyinSearchScope> = []
@@ -1116,7 +1322,7 @@ index 1b57880..4a72fa5 100644
      private var loadedDanmakuItemID: String?
      private var commentsItemID: String?
      private var commentCursor = 0
-@@ -239,6 +330,9 @@ final class FeedViewModel: ObservableObject {
+@@ -239,6 +348,9 @@ final class FeedViewModel: ObservableObject {
          }
          self.autoNext = defaults.object(forKey: "doutv.auto_next")
              as? Bool ?? true
@@ -1126,7 +1332,7 @@ index 1b57880..4a72fa5 100644
          let savedRate = defaults.float(forKey: "doutv.playback_rate")
          self.playbackRate = savedRate > 0 ? savedRate : 1
          self.videoQuality = defaults.string(
-@@ -318,11 +412,34 @@ final class FeedViewModel: ObservableObject {
+@@ -318,11 +430,34 @@ final class FeedViewModel: ObservableObject {
                  }
              }
              .store(in: &cancellables)
@@ -1163,7 +1369,7 @@ index 1b57880..4a72fa5 100644
              case .advanceToNext:
                  self.advance(.next)
              }
-@@ -1076,7 +1193,9 @@ final class FeedViewModel: ObservableObject {
+@@ -1076,7 +1211,9 @@ final class FeedViewModel: ObservableObject {
      }
  
      func togglePlayback() {
@@ -1173,7 +1379,7 @@ index 1b57880..4a72fa5 100644
          playerState.playingDidChange(playback.isPlaying)
          if playback.isPlaying {
              scheduleProgressAutoHide()
-@@ -1144,8 +1263,10 @@ final class FeedViewModel: ObservableObject {
+@@ -1144,8 +1281,10 @@ final class FeedViewModel: ObservableObject {
      func setPlaybackRate(_ rate: Float) {
          playbackRate = rate
          UserDefaults.standard.set(rate, forKey: "doutv.playback_rate")
@@ -1186,7 +1392,7 @@ index 1b57880..4a72fa5 100644
          showToast(rate == 1 ? "正常速度" : String(format: "%g 倍速", rate))
      }
  
-@@ -1167,17 +1288,56 @@ final class FeedViewModel: ObservableObject {
+@@ -1167,17 +1306,56 @@ final class FeedViewModel: ObservableObject {
          )
      }
  
@@ -1247,7 +1453,7 @@ index 1b57880..4a72fa5 100644
          videoQuality = .auto
          ambientEnabled = true
          danmakuEnabled = true
-@@ -1203,8 +1363,7 @@ final class FeedViewModel: ObservableObject {
+@@ -1203,8 +1381,7 @@ final class FeedViewModel: ObservableObject {
  
      func setVideoQuality(_ quality: FeedVideoQuality) {
          guard videoQuality != quality else { return }
@@ -1257,7 +1463,7 @@ index 1b57880..4a72fa5 100644
          videoQuality = quality
          UserDefaults.standard.set(
              quality.rawValue,
-@@ -1217,14 +1376,7 @@ final class FeedViewModel: ObservableObject {
+@@ -1217,14 +1394,7 @@ final class FeedViewModel: ObservableObject {
              showToast("清晰度已设为\(quality.title)")
              return
          }
@@ -1273,7 +1479,7 @@ index 1b57880..4a72fa5 100644
          showToast("清晰度已设为\(quality.title)")
      }
  
-@@ -1391,40 +1543,61 @@ final class FeedViewModel: ObservableObject {
+@@ -1391,40 +1561,61 @@ final class FeedViewModel: ObservableObject {
  
      func toggleLike() {
          guard let item = current else { return }
@@ -1337,7 +1543,7 @@ index 1b57880..4a72fa5 100644
                  if wanted {
                      collected.remove(item.id)
                  } else {
-@@ -1483,25 +1656,33 @@ final class FeedViewModel: ObservableObject {
+@@ -1483,25 +1674,33 @@ final class FeedViewModel: ObservableObject {
          }
      }
  
@@ -1381,7 +1587,7 @@ index 1b57880..4a72fa5 100644
          }
          let cached = commentMemory[cacheKey]
          if reset, let cached {
-@@ -1565,6 +1746,7 @@ final class FeedViewModel: ObservableObject {
+@@ -1565,6 +1764,7 @@ final class FeedViewModel: ObservableObject {
              rememberComments(cacheKey)
          } catch {
              guard
@@ -1389,7 +1595,7 @@ index 1b57880..4a72fa5 100644
                  generation == commentRequestGeneration,
                  current?.id == itemID,
                  requestedScope == cacheScope
-@@ -1777,23 +1959,13 @@ final class FeedViewModel: ObservableObject {
+@@ -1777,23 +1977,13 @@ final class FeedViewModel: ObservableObject {
          }
      }
  
@@ -1418,7 +1624,7 @@ index 1b57880..4a72fa5 100644
          if !force, danmakuLoading, danmakuLoadingItemID == item.id {
              return
          }
-@@ -1863,39 +2035,35 @@ final class FeedViewModel: ObservableObject {
+@@ -1863,39 +2053,35 @@ final class FeedViewModel: ObservableObject {
          initialEndMilliseconds: Int
      ) {
          guard initialEndMilliseconds < totalMilliseconds else { return }
@@ -1481,7 +1687,7 @@ index 1b57880..4a72fa5 100644
                  }
              }
          }
-@@ -1904,10 +2072,9 @@ final class FeedViewModel: ObservableObject {
+@@ -1904,10 +2090,9 @@ final class FeedViewModel: ObservableObject {
      private func mergeDanmaku(_ batch: [DouyinDanmakuItem]) {
          guard !batch.isEmpty else { return }
          var seen = Set(danmakuItems.map(\.id))
@@ -1495,7 +1701,7 @@ index 1b57880..4a72fa5 100644
      }
  
      private func nextDanmakuWindowStart(
-@@ -1925,70 +2092,6 @@ final class FeedViewModel: ObservableObject {
+@@ -1925,70 +2110,6 @@ final class FeedViewModel: ObservableObject {
          )
      }
  
@@ -1566,7 +1772,7 @@ index 1b57880..4a72fa5 100644
      func selectSearchScope(_ scope: DouyinSearchScope) {
          guard searchScope != scope else { return }
          searchScope = scope
-@@ -2602,6 +2705,10 @@ final class FeedViewModel: ObservableObject {
+@@ -2602,6 +2723,10 @@ final class FeedViewModel: ObservableObject {
          selectedChannel = .recommended
          currentLiveRoom = nil
          sequence = FeedSequencer(items: items, currentID: item.id)
@@ -1577,7 +1783,85 @@ index 1b57880..4a72fa5 100644
          preserveSequenceOnNextRecommendationSelection = true
          loadPlayback(
              item,
-@@ -3242,6 +3349,7 @@ final class FeedViewModel: ObservableObject {
+@@ -2865,7 +2990,23 @@ final class FeedViewModel: ObservableObject {
+         selectedChannel = .live
+         currentLiveRoom = room
+         prepareLiveChat(for: room)
+-        playback.loadLive(room)
++        forced68 = false
++        refreshing68 = false
++        weak68 = false
++        switched68 = 0
++        remember68(room)
++        elapsed68 = 0
++        totalWait68 = 0
++        first68 = nil
++        monitorTask68?.cancel()
++        monitorTask68 = Task { [weak self] in
++            while !Task.isCancelled {
++                try? await Task.sleep(for:.seconds(1))
++                guard !Task.isCancelled,let self,self.currentLiveRoom?.id == room.id,self.selectedChannel == .live else {return}
++                self.monitor68()
++            }
++        }
++        load68(room, play:true)
+         playback.setMuted(isMuted)
+         playback.setRate(1)
+         playerState.playingDidChange(true, revealingControls: false)
+@@ -2887,39 +3028,13 @@ final class FeedViewModel: ObservableObject {
+            ] == "1" {
+             playback.presentSimulatedBufferingForUITests()
+         }
+-        liveUpgradeTask = Task { [weak self] in
+-            guard let self,
+-                  let upgraded = await DouyinLiveStreamResolver.shared.resolve(room) else {
+-                return
+-            }
+-            guard !Task.isCancelled, self.currentLiveRoom?.id == room.id else { return }
+-            self.currentLiveRoom = upgraded
+-            self.liveRooms = self.liveRooms.map {
+-                $0.id == upgraded.id ? upgraded : $0
+-            }
+-            self.followedLiveRooms = self.followedLiveRooms.map {
+-                $0.id == upgraded.id ? upgraded : $0
+-            }
+-            guard
+-                !self.playback.hasPlaybackProgress
+-                    || self.playback.playbackError != nil,
+-                upgraded.bestHLS != room.bestHLS
+-                    || self.playback.playbackError != nil
+-            else {
+-                return
+-            }
+-            let shouldPlay = self.playback.isPlaying
+-            self.playback.loadLive(upgraded, autoplay: shouldPlay)
+-            self.playback.setMuted(self.isMuted)
+-            self.playback.setRate(1)
+-            self.playerState.playingDidChange(
+-                shouldPlay,
+-                revealingControls: false
+-            )
+-        }
++        if !usesFixture { resolve68(force:false) }
+     }
+ 
+     func stopLiveForBrowser() {
++        monitorTask68?.cancel()
++        sleep68 = nil
++        refreshing68 = false
+         TVLiveWarmController.shared.release(reason: "leave-player")
+         liveNeighborPrefetchTask?.cancel()
+         liveNeighborPrefetchTask = nil
+@@ -3093,7 +3208,7 @@ final class FeedViewModel: ObservableObject {
+                 return LiveChatMessage(
+                     id: id,
+                     author: seed.author.isEmpty ? "直播" : seed.author,
+-                    text: seed.text
++                    text: seed.text, kind: seed.kind
+                 )
+             }
+         )
+@@ -3242,6 +3357,7 @@ final class FeedViewModel: ObservableObject {
      }
  
      func pauseForInactivity() {
@@ -1585,7 +1869,7 @@ index 1b57880..4a72fa5 100644
          recommendationSeenHistory.flush()
          cancelUpcomingMediaPrefetch()
          shouldResumeAfterInactivity = playback.isPlaying
-@@ -3252,6 +3360,7 @@ final class FeedViewModel: ObservableObject {
+@@ -3252,6 +3368,7 @@ final class FeedViewModel: ObservableObject {
      }
  
      func beginCover() {
@@ -1593,7 +1877,7 @@ index 1b57880..4a72fa5 100644
          cancelUpcomingMediaPrefetch()
          shouldResumeAfterInactivity = playback.isPlaying
          playback.pause()
-@@ -3283,6 +3392,7 @@ final class FeedViewModel: ObservableObject {
+@@ -3283,6 +3400,7 @@ final class FeedViewModel: ObservableObject {
      }
  
      func setFeedPresentationActive(_ active: Bool) {
@@ -1601,7 +1885,7 @@ index 1b57880..4a72fa5 100644
          feedPresentationActive = active
          if active {
              scheduleLiveMetadataPrewarm()
-@@ -3514,7 +3624,11 @@ final class FeedViewModel: ObservableObject {
+@@ -3514,7 +3632,11 @@ final class FeedViewModel: ObservableObject {
      private func persistLikeState() {
          guard let item = current else { return }
          if (item.userDigged ?? 0) == 1 { liked.insert(item.id) }
@@ -1614,7 +1898,7 @@ index 1b57880..4a72fa5 100644
      }
  
      private func loadPlayback(
-@@ -3525,11 +3639,15 @@ final class FeedViewModel: ObservableObject {
+@@ -3525,11 +3647,15 @@ final class FeedViewModel: ObservableObject {
          previousItem: FeedItem? = nil,
          previousItemCompleted: Bool = false
      ) {
@@ -1630,7 +1914,7 @@ index 1b57880..4a72fa5 100644
          if loadedDanmakuItemID != item.id {
              danmakuLoadGeneration &+= 1
              danmakuWindowTask?.cancel()
-@@ -3549,7 +3667,7 @@ final class FeedViewModel: ObservableObject {
+@@ -3549,7 +3675,7 @@ final class FeedViewModel: ObservableObject {
              maxResolution: videoQuality.maxResolution
          )
          let sourceURL = playbackURLs.first
@@ -1639,7 +1923,7 @@ index 1b57880..4a72fa5 100644
          prefetchUpcomingMedia()
          playback.load(
              item,
-@@ -3588,13 +3706,13 @@ final class FeedViewModel: ObservableObject {
+@@ -3588,13 +3714,13 @@ final class FeedViewModel: ObservableObject {
      }
  
      private func upcomingPlaybackSources(
@@ -1656,7 +1940,7 @@ index 1b57880..4a72fa5 100644
                      return nil
                  }
                  return PlaybackSource(itemID: item.id, url: url)
-@@ -3611,7 +3729,8 @@ final class FeedViewModel: ObservableObject {
+@@ -3611,7 +3737,8 @@ final class FeedViewModel: ObservableObject {
  
      private func prefetchUpcomingMedia() {
          cancelUpcomingMediaPrefetch()
@@ -1666,7 +1950,7 @@ index 1b57880..4a72fa5 100644
          guard !items.isEmpty else { return }
          mediaPrefetchTask = Task { [weak self] in
              for item in items {
-@@ -3799,6 +3918,8 @@ final class FeedViewModel: ObservableObject {
+@@ -3799,6 +3926,8 @@ final class FeedViewModel: ObservableObject {
      }
  
      private func clearProfileLibraryState(removeCache: Bool = true) {
@@ -1675,6 +1959,178 @@ index 1b57880..4a72fa5 100644
          libraryItems.removeAll()
          libraryLoading.removeAll()
          libraryErrors.removeAll()
+@@ -3958,4 +4087,171 @@ struct LiveChatMessage: Identifiable, Equatable {
+     let author: String
+     let text: String
+     var isOwn = false
++    var kind: String? = nil
++}
++
++extension FeedViewModel {
++    private var historyKey68: String { "live.recent.68."+currentAccountCacheScope }
++    func remember68(_ room:DouyinLiveRoom) {
++        guard !usesFixture else {return}
++        let prior = UserDefaults.standard.stringArray(forKey:historyKey68) ?? []
++        UserDefaults.standard.set(Array(([room.id]+prior.filter{$0 != room.id}).prefix(8)),forKey:historyKey68)
++    }
++    var recent68:[DouyinLiveRoom] {
++        let rooms = liveRooms+followedLiveRooms
++        return (UserDefaults.standard.stringArray(forKey:historyKey68) ?? []).compactMap { id in
++            rooms.first { $0.id == id && $0.id != currentLiveRoom?.id && $0.bestHLS != nil }
++        }
++    }
++    var active68:LiveRoute68? {
++        currentLiveRoom?.routes68.first { $0.url == playback.liveURL68 }
++    }
++    private func load68(_ room:DouyinLiveRoom, play:Bool, pin:String? = nil) {
++        let plan = LiveRoute68.plan(room.routes68,quality:prefs68.quality,pin:pin,auto:true)
++        guard !plan.isEmpty else {return}
++        metrics68 = ""
++        ticks68 = 0
++        stable68 = 0
++        last68 = -1
++        source68 = plan.first?.url
++        playback.allowFallback68 = prefs68.auto
++        playback.loadLive(room,autoplay:play,sources:plan.map(\.url))
++        playback.setMuted(isMuted)
++        playerState.playingDidChange(play,revealingControls:false)
++    }
++    func choose68(_ pin:String? = nil) {
++        guard let room = currentLiveRoom else {return}
++        liveUpgradeTask?.cancel()
++        refreshing68 = false
++        forced68 = false
++        elapsed68 = 0
++        load68(room,play:playback.liveIntent68,pin:pin)
++    }
++    func retry68(manual:Bool = true) {
++        if manual {elapsed68 = 0}
++        guard !refreshing68 else { return }
++        forced68 = true
++        resolve68(force:true)
++    }
++    private func resolve68(force:Bool) {
++        guard let room = currentLiveRoom else {return}
++        liveUpgradeTask?.cancel()
++        refreshing68 = force
++        liveUpgradeTask = Task { [weak self] in
++            let fresh = await DouyinLiveStreamResolver.shared.resolve(room,force:force) { [weak self] reason in
++                await self?.terminal68(room.id,reason)
++            }
++            guard !Task.isCancelled,let self,self.currentLiveRoom?.id == room.id else {return}
++            self.refreshing68 = false
++            if fresh == nil && (!force || self.terminalError68) { return }
++            let upgraded = fresh ?? room
++            self.currentLiveRoom = upgraded
++            self.liveRooms = self.liveRooms.map { $0.id == room.id ? upgraded : $0 }
++            self.followedLiveRooms = self.followedLiveRooms.map { $0.id == room.id ? upgraded : $0 }
++            if force || (!self.playback.hasPlaybackProgress && room.hls != upgraded.hls) {
++                self.load68(upgraded,play:self.playback.liveIntent68)
++            }
++        }
++    }
++    private var terminalError68:Bool {
++        let e = playback.playbackError ?? ""
++        return e.contains("下播") || e.contains("权限")
++    }
++    private func terminal68(_ roomID:String,_ message:String) {
++        guard !Task.isCancelled,currentLiveRoom?.id == roomID,!playback.hasPlaybackProgress || playback.playbackError != nil else {return}
++        forced68 = true
++        playback.fail68(message)
++    }
++    func timer68(_ minutes:Int) {
++        prefs68.timer = minutes
++        sleep68 = minutes > 0 ? Date().addingTimeInterval(Double(minutes*60)) : nil
++    }
++    func monitor68() {
++        guard UIApplication.shared.applicationState == .active, let room = currentLiveRoom else {ticks68 = 0;return}
++        if let deadline = sleep68, Date() >= deadline {
++            sleep68 = nil
++            playback.pause()
++            playerState.playingDidChange(false,revealingControls:true)
++            revealControls()
++        }
++        guard !usesFixture else {return}
++        if playback.liveIntent68 && (refreshing68 || playback.playbackError == nil) {elapsed68 += 1}
++        if elapsed68 >= 20 {
++            liveUpgradeTask?.cancel()
++            refreshing68 = false
++            forced68 = true
++            elapsed68 = 0
++            playback.fail68("本轮连接已超时，请更换线路或返回频道")
++            return
++        }
++        if playback.playbackError != nil {
++            if prefs68.auto && !forced68 && playback.liveIntent68 { retry68(manual:false) }
++            return
++        }
++        guard let item = playback.player.currentItem else {return}
++        let now = item.currentTime().seconds
++        if source68 != playback.liveURL68 {
++            source68 = playback.liveURL68
++            switched68 += 1
++            ticks68 = 0
++            last68 = -1
++        }
++        let moving = now.isFinite && last68 >= 0 && now-last68 > 0.05
++        if moving && playback.liveIntent68 {
++            elapsed68 = 0
++            if first68 == nil { first68 = ProcessInfo.processInfo.systemUptime-playback.started68 }
++        }
++        let stuck = playback.liveIntent68 && !moving
++        if stuck {totalWait68 += 1}
++        ticks68 = stuck ? ticks68+1 : 0
++        last68 = now
++        let ranges = item.loadedTimeRanges.map { $0.timeRangeValue }
++        let ahead = ranges.first { $0.start.seconds <= now && $0.end.seconds >= now }.map { $0.end.seconds-now }
++        if ticks68 >= 2 || (ahead ?? 10)<0.6 {
++            stable68 = 0
++            if !weak68 {
++                weak68 = true
++                liveNeighborPrefetchTask?.cancel()
++                TVLiveWarmController.shared.release(reason:"live-buffer")
++                item.preferredForwardBufferDuration = 12
++            }
++        } else if weak68 && playback.liveIntent68 && (ahead ?? 0)>4 {
++            stable68 += 1
++            if stable68 >= 8 {
++                weak68 = false
++                item.preferredForwardBufferDuration = 8
++                scheduleLiveNeighborPrefetch(after:room)
++            }
++        }
++        if ticks68 >= (playback.hasReadyMedia && (ahead ?? 0)<0.6 ? 6 : 9) {
++            ticks68 = 0
++            playback.stalled68()
++            return
++        }
++        guard prefs68.diagnostics > 0 && !prefs68.clean else {return}
++        let log = item.accessLog()?.events.last
++        let size = item.presentationSize
++        let res = size.width>0 && size.height>0 ? "\(Int(size.width))×\(Int(size.height))" : "—"
++        func mb(_ v:Double?) -> String {
++            guard let v, v.isFinite, v>0 else {return "—"}
++            return String(format:"%.2f Mbps",v/1e6)
++        }
++        func secs(_ v:Double?) -> String {
++            guard let v, v.isFinite, v>=0 else {return "—"}
++            return String(format:"%.1f 秒",v)
++        }
++        let lag = item.seekableTimeRanges.last.map { $0.timeRangeValue.end.seconds-now }
++        let line = room.routes68.firstIndex { $0.url == playback.liveURL68 }.map { "线路 "+String($0+1) } ?? "直播"
++        var lines = [res+"   "+line+" · "+(active68?.title ?? "—"),
++                     "标称码率 "+mb(log?.indicatedBitrate),
++                     "估算网速 "+mb(log?.observedBitrate),
++                     "缓冲 "+secs(ahead)]
++        if prefs68.diagnostics == 2 {
++            let stalls = log.map { $0.numberOfStalls }.flatMap { $0<0 ? nil : String($0) } ?? "—"
++            let drops = log.map { $0.numberOfDroppedVideoFrames }.flatMap { $0<0 ? nil : String($0) } ?? "—"
++            lines += ["等待约 \(ticks68) 秒   自动换线 \(switched68) 次","卡顿 \(stalls)   丢帧 \(drops)","距直播点 "+secs(lag),"起播约 "+secs(first68)+"   总等待约 "+String(totalWait68)+" 秒",playback.reason68]
++        }
++        let value = lines.joined(separator:"\n")
++        if metrics68 != value { metrics68 = value }
++    }
+ }
 diff --git a/DouTV/Info.plist b/DouTV/Info.plist
 index edde787..f67c55e 100644
 --- a/DouTV/Info.plist
@@ -1698,7 +2154,7 @@ index edde787..f67c55e 100644
  	<false/>
  	<key>NSAppTransportSecurity</key>
 diff --git a/DouTV/PlaybackController.swift b/DouTV/PlaybackController.swift
-index 453d163..7ff01f8 100644
+index 453d163..3590640 100644
 --- a/DouTV/PlaybackController.swift
 +++ b/DouTV/PlaybackController.swift
 @@ -11,6 +11,36 @@ struct PlaybackSource: Equatable {
@@ -1904,7 +2360,7 @@ index 453d163..7ff01f8 100644
          if let activeTimeObserver {
              player.removeTimeObserver(activeTimeObserver)
              self.activeTimeObserver = nil
-@@ -585,7 +650,9 @@ final class PlaybackController: ObservableObject {
+@@ -585,13 +650,41 @@ final class PlaybackController: ObservableObject {
                  else {
                      return
                  }
@@ -1914,7 +2370,125 @@ index 453d163..7ff01f8 100644
                  self.onEnded?()
              }
          }
-@@ -929,7 +996,7 @@ final class PlaybackController: ObservableObject {
+     }
+ 
+-    func loadLive(_ room: DouyinLiveRoom, autoplay: Bool = true) {
++    private(set) var liveIntent68 = false
++    private(set) var liveURL68: URL?
++    var allowFallback68 = true
++    private(set) var attempt68 = 0
++    private(set) var started68 = 0.0
++    private(set) var reason68 = "首次连接"
++    func fail68(_ reason:String) {
++        liveStartupTask?.cancel()
++        liveFallbackURLs = []
++        player.pause()
++        isPlaying = false
++        isBuffering = false
++        playbackError = reason
++    }
++    func stalled68() {
++        guard liveIntent68, loadedLiveRoom != nil, playbackError == nil else {return}
++        if !playNextLiveFallback() {
++            player.pause()
++            isBuffering = false
++            playbackError = "直播播放停滞，请切换线路或重新连接"
++        }
++    }
++    func loadLive(_ room: DouyinLiveRoom, autoplay: Bool = true, sources: [URL]? = nil) {
++        attempt68 = 1
++        started68 = ProcessInfo.processInfo.systemUptime
++        reason68 = "首次连接"
++        liveIntent68 = autoplay
+         liveStartupTask?.cancel()
+         liveStartupTask = nil
+         videoStartupTask?.cancel()
+@@ -616,7 +709,8 @@ final class PlaybackController: ObservableObject {
+         hasReadyMedia = false
+         playbackError = nil
+         loadStartedAt = nil
+-        let urls = room.orderedHLSURLs
++        let urls = sources ?? room.orderedHLSURLs
++        liveURL68 = urls.first
+         guard let url = urls.first else {
+             replaceActivePlayer(with: AVPlayer())
+             isPlaying = false
+@@ -662,6 +756,13 @@ final class PlaybackController: ObservableObject {
+     }
+ 
+     private func startLiveSource(_ url: URL, autoplay: Bool) {
++        let muted = player.isMuted
++        detachActivePlayerObservers()
++        player.pause()
++        player.replaceCurrentItem(with:nil)
++        liveURL68 = url
++        isBehindLive = false
++        supportsTimeshift = false
+         let headers = DouyinLivePlaybackHeaders.values(
+             webRID: loadedLiveRoom?.webRID ?? ""
+         )
+@@ -672,6 +773,7 @@ final class PlaybackController: ObservableObject {
+         let playerItem = AVPlayerItem(asset: asset)
+         playerItem.preferredForwardBufferDuration = 8
+         let livePlayer = AVPlayer(playerItem: playerItem)
++        livePlayer.isMuted = muted
+         livePlayer.actionAtItemEnd = .pause
+         livePlayer.automaticallyWaitsToMinimizeStalling = true
+         replaceActivePlayer(with: livePlayer)
+@@ -695,7 +797,7 @@ final class PlaybackController: ObservableObject {
+                 let item,
+                 self.loadedLiveRoom != nil,
+                 self.player.currentItem === item,
+-                !self.hasReadyMedia,
++                !self.hasReadyMedia, self.liveIntent68, UIApplication.shared.applicationState == .active,
+                 self.playbackError == nil
+             else {
+                 return
+@@ -710,14 +812,16 @@ final class PlaybackController: ObservableObject {
+ 
+     @discardableResult
+     private func playNextLiveFallback() -> Bool {
+-        guard !liveFallbackURLs.isEmpty else { return false }
++        guard allowFallback68, liveIntent68, !liveFallbackURLs.isEmpty else { return false }
+         liveStartupTask?.cancel()
+         liveStartupTask = nil
+         playbackError = nil
+         hasReadyMedia = false
+         isBuffering = true
++        attempt68 += 1
++        reason68 = player.currentItem?.status == .failed ? "线路失败" : (hasPlaybackProgress ? "播放中断" : "连接超时")
+         let next = liveFallbackURLs.removeFirst()
+-        startLiveSource(next, autoplay: true)
++        startLiveSource(next, autoplay: liveIntent68)
+         return true
+     }
+ 
+@@ -786,6 +890,10 @@ final class PlaybackController: ObservableObject {
+     }
+ 
+     func togglePlayback() {
++        if loadedLiveRoom != nil {
++            if liveIntent68 { pause() } else { liveIntent68 = true; if player.currentItem != nil { player.play() }; isPlaying = true }
++            return
++        }
+         guard player.currentItem != nil else {
+             isPlaying.toggle()
+             return
+@@ -803,11 +911,13 @@ final class PlaybackController: ObservableObject {
+     }
+ 
+     func pause() {
++        if loadedLiveRoom != nil { liveIntent68 = false }
+         player.pause()
+         isPlaying = false
+     }
+ 
+     func resume() {
++        if loadedLiveRoom != nil { liveIntent68 = true }
+         guard loadedItemID != nil, player.currentItem != nil else { return }
+         player.play()
+         isPlaying = true
+@@ -929,7 +1039,7 @@ final class PlaybackController: ObservableObject {
      }
  
      func seek(by seconds: Double) {
@@ -1923,7 +2497,7 @@ index 453d163..7ff01f8 100644
          guard player.currentItem != nil else {
              currentTime = target
              return
-@@ -938,12 +1005,9 @@ final class PlaybackController: ObservableObject {
+@@ -938,23 +1048,21 @@ final class PlaybackController: ObservableObject {
      }
  
      func seek(to seconds: Double) {
@@ -1939,6 +2513,19 @@ index 453d163..7ff01f8 100644
      }
  
      func seekToLiveEdge() {
+         guard loadedLiveRoom != nil, let item = player.currentItem else { return }
+         let edge = Self.latestSeekableEnd(for: item)
+         guard edge.isFinite, edge > 0 else { return }
+-        seek(to: edge)
++        player.seek(to: CMTime(seconds:edge,preferredTimescale:600))
+         isBehindLive = false
+     }
+ 
+     func setRate(_ rate: Float) {
++        if loadedLiveRoom != nil { liveIntent68 = rate > 0 }
+         if player.currentItem == nil {
+             isPlaying = rate > 0
+             return
 diff --git a/DouTV/TVCommentComposer.swift b/DouTV/TVCommentComposer.swift
 deleted file mode 100644
 index afeda66..0000000
@@ -4985,6 +5572,364 @@ index 304fc5c..e244517 100644
  }
  
  private struct TVProgressFocusButtonStyle: ButtonStyle {
+diff --git a/DouTV/TVLivePlayerScreen.swift b/DouTV/TVLivePlayerScreen.swift
+index 29b87ca..9932d42 100644
+--- a/DouTV/TVLivePlayerScreen.swift
++++ b/DouTV/TVLivePlayerScreen.swift
+@@ -38,6 +38,7 @@ struct TVLivePlayerScreen: View {
+     }
+ 
+     private enum LivePlayerModal: String, Identifiable {
++        case options
+         case chatComposer
+         case login
+ 
+@@ -181,17 +182,25 @@ struct TVLivePlayerScreen: View {
+         }
+         .onDisappear {
+             cancelFocusRequest()
+-            model.stopLiveChat()
++            if activeModal == nil { model.stopLiveChat() }
+         }
+         .fullScreenCover(
+             item: $activeModal,
+             onDismiss: {
+-                guard loginModalWasPresented else { return }
++                guard loginModalWasPresented else {
++                    menuDismissGuardUntil = ProcessInfo.processInfo.systemUptime + 0.35
++                    if playback.playbackError != nil {requestFocus(.retry,after:120)}
++                    else if model.controlsVisible { requestFocus(.control(.settings),after:120) }
++                    else { requestFocus(.player,after:120) }
++                    return
++                }
+                 loginModalWasPresented = false
+                 Task { await model.reloadAfterLoginIfNeeded() }
+             }
+         ) { modal in
+             switch modal {
++            case .options:
++                Options68(model:model) {activeModal = nil}
+             case .chatComposer:
+                 TVLiveChatComposer(
+                     model: model,
+@@ -250,9 +259,17 @@ struct TVLivePlayerScreen: View {
+             .allowsHitTesting(false)
+             .ignoresSafeArea()
+ 
+-            persistentLiveHeader
++            if !model.prefs68.clean || model.controlsVisible { persistentLiveHeader }
++            if !footerVisible && !chatVisible && playback.playbackError == nil {
++                Overlay68(model:model)
++                    .allowsHitTesting(false)
++            }
+ 
+-            if showsLiveInitialLoading {
++            if playback.liveIntent68 && playback.playbackError == nil && !model.prefs68.clean && (showsLiveInitialLoading || (playback.isBuffering && playback.attempt68 > 1)) {
++                Text("连接中 · 第 "+String(playback.attempt68)+" 次尝试")
++                    .font(.system(size:24)).padding(14).background(.black.opacity(0.6),in:Capsule()).offset(y:100)
++            }
++            if showsLiveInitialLoading && playback.playbackError == nil {
+                 ProgressView()
+                     .controlSize(.large)
+                     .tint(.white)
+@@ -384,7 +401,7 @@ struct TVLivePlayerScreen: View {
+                 if model.playback.playbackError == nil {
+                     HStack(spacing: 14) {
+                         Button {
+-                            model.togglePlayback()
++                            model.toggleLivePlayback()
+                         } label: {
+                             Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
+                                 .font(.system(size: 30, weight: .bold))
+@@ -466,8 +483,9 @@ struct TVLivePlayerScreen: View {
+                         symbol: "rectangle.stack.fill",
+                         control: .browse,
+                         identifier: "doutv.live.footer.open"
+-                    ) {
+-                        openFooter()
++                    ) { openFooter() }
++                    liveActionButton("直播设置",symbol:"slider.horizontal.3",control:.settings,identifier:"doutv.live.settings") {
++                        activeModal = .options
+                     }
+                 }
+                 .focusSection()
+@@ -516,19 +534,23 @@ struct TVLivePlayerScreen: View {
+                 .foregroundStyle(.orange)
+             Text("直播加载失败")
+                 .font(.system(size: TVDesign.titleSize, weight: .bold))
+-            Text(message)
++            Text(model.refreshing68 ? "正在更新直播地址…" : message)
+                 .font(.system(size: 25, weight: .medium))
+                 .foregroundStyle(TVDesign.secondaryText)
+                 .multilineTextAlignment(.center)
+                 .frame(maxWidth: 720)
+             HStack(spacing: 18) {
+                 Button("重新连接") {
+-                    model.playLive(activeRoom)
+-                    focused = .retry
++                    model.retry68()
+                 }
+                 .buttonStyle(TVLiveSecondaryButtonStyle())
+                 .focused($focused, equals: .retry)
+                 .accessibilityIdentifier("doutv.live.retry")
++                if let active = model.active68, let lower = activeRoom.routes68.first(where:{$0.rank < active.rank}) {
++                    Button("降低画质") {model.prefs68.quality = lower.quality;model.choose68(lower.key)}.buttonStyle(TVLiveSecondaryButtonStyle())
++                }
++                Button("画质与线路") { activeModal = .options }.buttonStyle(TVLiveSecondaryButtonStyle())
++                Button("返回频道") { model.stopLiveForBrowser(); onReturn() }.buttonStyle(TVLiveSecondaryButtonStyle())
+             }
+         }
+         .padding(40)
+@@ -653,7 +675,7 @@ struct TVLivePlayerScreen: View {
+         if canFollowHost {
+             controls.append(.followHost)
+         }
+-        controls.append(contentsOf: [.chat, .browse])
++        controls.append(contentsOf: [.chat, .browse, .settings])
+         return controls
+     }
+ 
+@@ -974,7 +996,7 @@ struct TVLiveChatPanel: View {
+             guard
+                 let error,
+                 !error.isEmpty,
+-                model.liveChatMessages.isEmpty
++                model.visible68.isEmpty
+             else {
+                 return
+             }
+@@ -1003,7 +1025,7 @@ struct TVLiveChatPanel: View {
+ 
+     private var messageList: some View {
+         Group {
+-            if model.liveChatLoading, model.liveChatMessages.isEmpty {
++            if model.liveChatLoading, model.visible68.isEmpty {
+                 VStack(spacing: 16) {
+                     ProgressView()
+                         .controlSize(.large)
+@@ -1013,7 +1035,7 @@ struct TVLiveChatPanel: View {
+                 }
+                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+             } else if let error = model.liveChatError,
+-                      model.liveChatMessages.isEmpty {
++                      model.visible68.isEmpty {
+                 VStack(spacing: 18) {
+                     Image(systemName: "text.bubble")
+                         .font(.system(size: 44, weight: .light))
+@@ -1030,7 +1052,7 @@ struct TVLiveChatPanel: View {
+                     .accessibilityIdentifier("doutv.live.chat.retry")
+                 }
+                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+-            } else if model.liveChatMessages.isEmpty {
++            } else if model.visible68.isEmpty {
+                 VStack(spacing: 16) {
+                     Image(systemName: "text.bubble")
+                         .font(.system(size: 44, weight: .light))
+@@ -1045,7 +1067,7 @@ struct TVLiveChatPanel: View {
+                 ScrollViewReader { proxy in
+                     ScrollView {
+                         LazyVStack(spacing: TVDesign.controlSpacing) {
+-                            ForEach(model.liveChatMessages) { message in
++                            ForEach(model.visible68) { message in
+                                 chatMessageRow(message)
+                                 .focusable()
+                                 .focusEffectDisabled()
+@@ -1061,16 +1083,16 @@ struct TVLiveChatPanel: View {
+                     }
+                     .focusSection()
+                     .onAppear {
+-                        guard let newest = model.liveChatMessages.last?.id else {
++                        guard let newest = model.visible68.last?.id else {
+                             return
+                         }
+                         proxy.scrollTo(newest, anchor: .bottom)
+                     }
+-                    .onChange(of: model.liveChatMessages.count) { _, _ in
++                    .onChange(of: model.visible68.last?.id) { _, _ in
+                         guard focused == .input || focused == nil else {
+                             return
+                         }
+-                        guard let newest = model.liveChatMessages.last?.id else {
++                        guard let newest = model.visible68.last?.id else {
+                             return
+                         }
+                         withAnimation(.easeOut(duration: 0.18)) {
+@@ -1384,3 +1406,175 @@ private struct TVLiveChatReactionBody: View {
+             .animation(.easeInOut(duration: 0.15), value: isFocused)
+     }
+ }
++
++private struct Options68: View {
++    @ObservedObject var model:FeedViewModel
++    let close:()->Void
++    private var p:LivePrefs68 {model.prefs68}
++    private var routes:[LiveRoute68] {model.currentLiveRoom?.routes68 ?? []}
++    private func row(_ title:String,_ value:String,action:@escaping ()->Void)->some View {
++        Button(action:action) {
++            HStack {
++                Text(title).lineLimit(1)
++                Spacer()
++                Text(value).foregroundStyle(.secondary).lineLimit(1)
++            }.font(.system(size:27,weight:.medium)).frame(width:650,height:46)
++        }
++    }
++    private func toggle(_ name:String,_ key:WritableKeyPath<LivePrefs68,Bool>)->some View {
++        row(name,p[keyPath:key] ? "开" : "关") {model.prefs68[keyPath:key].toggle()}
++    }
++    private func cycle(_ name:String,_ key:WritableKeyPath<LivePrefs68,Int>,_ values:[Int],_ unit:String)->some View {
++        row(name,"\(p[keyPath:key])"+unit) {
++            let idx = values.firstIndex(of:p[keyPath:key]) ?? 0
++            model.prefs68[keyPath:key] = values[(idx+1)%values.count]
++        }
++    }
++    private var sources:some View {
++        Group {
++            row("返回直播","完成") { close() }
++            row("实时参数",["关闭","简洁","详细"][min(2,max(0,p.diagnostics))]) {
++                model.prefs68.diagnostics = (p.diagnostics+1)%3
++                if p.clean && model.prefs68.diagnostics != 0 {model.prefs68.clean = false}
++                model.metrics68 = ""
++            }.accessibilityIdentifier("doutv.live.metrics.toggle")
++            toggle("故障自动换线",\.auto)
++            row("画质",p.quality.isEmpty ? "自动 · 优先原画" : (routes.first{$0.quality==p.quality}?.title ?? "当前房间自动")) {
++                var keys = [""]
++                for route in routes where !keys.contains(route.quality) {keys.append(route.quality)}
++                model.prefs68.quality = keys[((keys.firstIndex(of:p.quality) ?? 0)+1)%keys.count]
++                model.choose68()
++            }
++            ForEach(Array(routes.enumerated()),id:\.element.id) { index,route in
++                row((routes.count == 1 ? "仅此一路   " : "线路 \(index+1)   ")+route.title,model.active68 == route ? "当前" : "切换") {
++                    if !p.quality.isEmpty { model.prefs68.quality = route.quality }
++                    model.choose68(route.key)
++                    close()
++                }
++            }
++            row("重新获取直播地址",model.refreshing68 ? "连接中" : "重连") { model.retry68();close() }
++            if model.playback.supportsTimeshift && model.playback.isBehindLive {
++                row("回到直播点","追直播") {model.seekToLiveEdge();close()}
++            }
++        }
++    }
++    @ViewBuilder private var chat:some View {
++        Group {
++            toggle("纯净画面",\.clean)
++            toggle("滚动弹幕",\.captions)
++            cycle("弹幕字号",\.points,[24,28,32,36,40,48]," pt")
++            cycle("弹幕行数",\.lanes,[1,2,3,4,5,6]," 行")
++            cycle("滚动速度",\.speed,[60,80,100,120,150],"%")
++            cycle("不透明度",\.opacity,[40,60,80,100],"%")
++            row("显示区域",p.bottom ? "下方" : "上方") {model.prefs68.bottom.toggle()}
++        }
++        Group {
++            toggle("过滤礼物消息",\.hideGifts)
++            toggle("过滤进场和系统消息",\.hideEntry)
++            toggle("合并重复弹幕",\.hideRepeat)
++            TextField("屏蔽词或昵称，用逗号分隔",text:$model.prefs68.keywords)
++                .frame(width:690).accessibilityIdentifier("doutv.live.blockwords")
++            row("定时暂停",model.sleep68 == nil ? "关闭" : "\(p.timer) 分钟") {
++                let choices = [0,15,30,45,60,90,120]
++                let idx = model.sleep68 == nil ? 0 : choices.firstIndex(of:p.timer) ?? 0
++                model.timer68(choices[(idx+1)%choices.count])
++            }
++            ForEach(model.recent68,id:\.id) { room in
++                row("最近观看",room.owner) {model.playLive(room);close()}
++            }
++        }
++    }
++    var body:some View {
++        HStack {
++            Spacer()
++            VStack(alignment:.leading,spacing:16) {
++                Text("直播设置").font(.title2.bold())
++                Text("上下选择 · 确认切换 · 返回继续观看").font(.system(size:24)).foregroundStyle(.secondary)
++                ScrollView {
++                    VStack(spacing:24) {sources;chat}.padding(36)
++                }
++            }.padding(32).frame(width:850)
++             .background(.regularMaterial,in:RoundedRectangle(cornerRadius:40))
++        }.padding(60).presentationBackground(.black.opacity(0.22)).onExitCommand { close() }
++    }
++}
++
++private struct Overlay68: View {
++    @ObservedObject var model:FeedViewModel
++    var body:some View {
++        let p = model.prefs68
++        ZStack(alignment:.topTrailing) {
++            Color.clear
++            if !UIAccessibility.isReduceMotionEnabled && !p.clean && p.captions && !model.controlsVisible && model.playback.liveIntent68 {
++                Scroll68(p:p,messages:model.visible68)
++                    .id(model.currentLiveRoom?.id)
++                    .padding(.top,p.diagnostics>0 ? 395 : 160).padding(.bottom,100)
++                    .clipped()
++            }
++            if !p.clean && p.diagnostics>0 && !model.metrics68.isEmpty {
++                Text(model.metrics68).font(.system(size:23,weight:.medium,design:.monospaced))
++                    .lineSpacing(5).padding(20).background(.black.opacity(0.72),in:RoundedRectangle(cornerRadius:22))
++                    .padding(60).accessibilityIdentifier("doutv.live.metrics")
++            }
++        }
++    }
++}
++
++private struct Scroll68:UIViewRepresentable {
++    let p:LivePrefs68
++    let messages:[LiveChatMessage]
++    func makeUIView(context:Context)->LaneView68 { LaneView68() }
++    func updateUIView(_ view:LaneView68,context:Context) { view.render(p,messages) }
++}
++private final class LaneView68:UIView {
++    private var last:String?
++    private var free = [Int:Double]()
++    private var prefs:LivePrefs68?
++    private var pending = [LiveChatMessage]()
++    override func layoutSubviews() {
++        super.layoutSubviews()
++        if let prefs,!pending.isEmpty { render(prefs,pending) }
++    }
++    func render(_ p:LivePrefs68,_ messages:[LiveChatMessage]) {
++        if prefs != p {
++            layer.sublayers?.forEach { $0.removeFromSuperlayer() }
++            free.removeAll()
++            prefs = p
++        }
++        guard bounds.width>0 && bounds.height>0 else {pending = messages;return}
++        pending = []
++        guard let newest = messages.last?.id, newest != last else {return}
++        let first = last.flatMap { id in messages.lastIndex{$0.id==id}.map{$0+1} } ?? max(0,messages.count-p.lanes)
++        last = newest
++        let time = CACurrentMediaTime()
++        let h = CGFloat(p.points+18)
++        let n = min(p.lanes,Int(bounds.height/h))
++        for msg in messages.dropFirst(first).suffix(n) {
++            guard let lane = (0..<n).first(where:{free[$0,default:0]<=time}) else {break}
++            let font = UIFont.systemFont(ofSize:CGFloat(p.points),weight:.semibold)
++            let str = NSAttributedString(string:String(msg.text.prefix(72)),attributes:[
++                .font:font,.foregroundColor:UIColor.white,.strokeColor:UIColor.black,.strokeWidth:-4.0
++            ])
++            let width = ceil(str.size().width)+12
++            let label = CATextLayer()
++            label.contentsScale = 2
++            label.string = str
++            label.opacity = Float(p.opacity)/100
++            let y = (p.bottom ? bounds.height-h*CGFloat(n) : 0)+CGFloat(lane)*h
++            label.frame = CGRect(x:-width,y:y,width:width,height:h)
++            let speed = 1.75*Double(p.speed)
++            free[lane] = time+Double(width+70)/speed
++            let move = CABasicAnimation(keyPath:"transform.translation.x")
++            move.fromValue = bounds.width+width
++            move.toValue = 0
++            move.duration = Double(bounds.width+width)/speed
++            move.timingFunction = CAMediaTimingFunction(name:.linear)
++            CATransaction.begin()
++            CATransaction.setDisableActions(true)
++            layer.addSublayer(label)
++            label.add(move,forKey:"slide")
++            CATransaction.commit()
++            DispatchQueue.main.asyncAfter(deadline:.now()+move.duration+0.1) { [weak label] in label?.removeFromSuperlayer() }
++        }
++    }
++}
 diff --git a/DouTV/TVLoginView.swift b/DouTV/TVLoginView.swift
 index 276ff3f..c70e49d 100644
 --- a/DouTV/TVLoginView.swift
@@ -6465,6 +7410,18 @@ index 53586d1..1cfac5b 100644
                  append(gear.url)
              }
              append(play)
+diff --git a/Packages/DouTVCore/Sources/DouTVCore/FocusRouter.swift b/Packages/DouTVCore/Sources/DouTVCore/FocusRouter.swift
+index db924ef..0637b77 100644
+--- a/Packages/DouTVCore/Sources/DouTVCore/FocusRouter.swift
++++ b/Packages/DouTVCore/Sources/DouTVCore/FocusRouter.swift
+@@ -221,6 +221,7 @@ public enum LivePlaybackControl: Hashable, Sendable {
+     case followHost
+     case chat
+     case browse
++    case settings
+ }
+ 
+ public enum LivePlaybackControlFocusRouter {
 diff --git a/Packages/DouTVCore/Sources/DouTVCore/PlaybackExperience.swift b/Packages/DouTVCore/Sources/DouTVCore/PlaybackExperience.swift
 new file mode 100644
 index 0000000..f4c006a
