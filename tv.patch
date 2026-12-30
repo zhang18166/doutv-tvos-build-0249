@@ -1,5 +1,5 @@
 diff --git a/DouTV.xcodeproj/project.pbxproj b/DouTV.xcodeproj/project.pbxproj
-index c8c419e..acd6558 100644
+index c8c419e..e3b4059 100644
 --- a/DouTV.xcodeproj/project.pbxproj
 +++ b/DouTV.xcodeproj/project.pbxproj
 @@ -5,6 +5,58 @@
@@ -27,11 +27,11 @@ index c8c419e..acd6558 100644
 +		AA56B0000000000000000020 = {isa = XCBuildConfiguration; buildSettings = {
 +                APPLICATION_EXTENSION_API_ONLY = YES;
 +                CODE_SIGN_STYLE = Automatic;
-+                CURRENT_PROJECT_VERSION = 70;
++                CURRENT_PROJECT_VERSION = 71;
 +                GENERATE_INFOPLIST_FILE = NO;
 +                INFOPLIST_FILE = CorgiShelf/Info.plist;
 +                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
-+                MARKETING_VERSION = 0.2.63;
++                MARKETING_VERSION = 0.2.64;
 +                PRODUCT_BUNDLE_IDENTIFIER = app.doutv.client.CorgiShelf;
 +                PRODUCT_NAME = "$(TARGET_NAME)";
 +                SDKROOT = appletvos;
@@ -44,11 +44,11 @@ index c8c419e..acd6558 100644
 +		AA56B0000000000000000021 = {isa = XCBuildConfiguration; buildSettings = {
 +                APPLICATION_EXTENSION_API_ONLY = YES;
 +                CODE_SIGN_STYLE = Automatic;
-+                CURRENT_PROJECT_VERSION = 70;
++                CURRENT_PROJECT_VERSION = 71;
 +                GENERATE_INFOPLIST_FILE = NO;
 +                INFOPLIST_FILE = CorgiShelf/Info.plist;
 +                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
-+                MARKETING_VERSION = 0.2.63;
++                MARKETING_VERSION = 0.2.64;
 +                PRODUCT_BUNDLE_IDENTIFIER = app.doutv.client.CorgiShelf;
 +                PRODUCT_NAME = "$(TARGET_NAME)";
 +                SDKROOT = appletvos;
@@ -135,7 +135,7 @@ index c8c419e..acd6558 100644
  				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 51;
-+				CURRENT_PROJECT_VERSION = 70;
++				CURRENT_PROJECT_VERSION = 71;
  				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
  				DEVELOPMENT_TEAM = "";
  				ENABLE_NS_ASSERTIONS = NO;
@@ -144,7 +144,7 @@ index c8c419e..acd6558 100644
  				GCC_WARN_UNUSED_FUNCTION = YES;
  				GCC_WARN_UNUSED_VARIABLE = YES;
 -				MARKETING_VERSION = 0.2.49;
-+				MARKETING_VERSION = 0.2.63;
++				MARKETING_VERSION = 0.2.64;
  				MTL_ENABLE_DEBUG_INFO = NO;
  				MTL_FAST_MATH = YES;
  				OTHER_SWIFT_FLAGS = "$(inherited) -file-prefix-map $(HOME)=~ -debug-prefix-map $(HOME)=~";
@@ -153,7 +153,7 @@ index c8c419e..acd6558 100644
  				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 51;
-+				CURRENT_PROJECT_VERSION = 70;
++				CURRENT_PROJECT_VERSION = 71;
  				DEBUG_INFORMATION_FORMAT = dwarf;
  				DEVELOPMENT_TEAM = "";
  				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -162,7 +162,7 @@ index c8c419e..acd6558 100644
  				GCC_WARN_UNUSED_FUNCTION = YES;
  				GCC_WARN_UNUSED_VARIABLE = YES;
 -				MARKETING_VERSION = 0.2.49;
-+				MARKETING_VERSION = 0.2.63;
++				MARKETING_VERSION = 0.2.64;
  				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
  				MTL_FAST_MATH = YES;
  				ONLY_ACTIVE_ARCH = YES;
@@ -235,7 +235,7 @@ index cff8c30..2e889b4 100644
 +    }
 +}
 diff --git a/DouTV/DouyinClient.swift b/DouTV/DouyinClient.swift
-index 13ba183..642e244 100644
+index 13ba183..7134f00 100644
 --- a/DouTV/DouyinClient.swift
 +++ b/DouTV/DouyinClient.swift
 @@ -1,4 +1,5 @@
@@ -468,7 +468,7 @@ index 13ba183..642e244 100644
          case avatar = "avatar_thumb"
          case secUid = "sec_uid"
          case uid
-@@ -4748,3 +4807,160 @@ struct FlexID: Decodable {
+@@ -4748,3 +4807,173 @@ struct FlexID: Decodable {
          }
      }
  }
@@ -605,6 +605,10 @@ index 13ba183..642e244 100644
 +    func save() {
 +        if let data = try? JSONEncoder().encode(self) { UserDefaults.standard.set(data,forKey:Self.key) }
 +    }
++    private static let events71:Set<String> = [
++        "为主播点赞了","为主播点了赞","给主播点了赞","为主播点赞","点赞了主播","为主播点亮了爱心",
++        "关注了主播","分享了直播间","加入了粉丝团","进入了直播间","进入直播间","加入了直播间"
++    ]
 +    func filter(_ items:[LiveChatMessage]) -> [LiveChatMessage] {
 +        func normalizedText(_ value:String) -> String {
 +            let folded = value.folding(options:[.caseInsensitive,.widthInsensitive,.diacriticInsensitive],locale:Locale(identifier:"en_US_POSIX"))
@@ -618,6 +622,15 @@ index 13ba183..642e244 100644
 +        return items.filter { m in
 +            guard !(hideGifts && m.kind == "gift"), !(hideEntry && m.kind == "event") else {return false}
 +            let normalized = normalizedText(m.text)
++            if !m.isOwn {
++                let action = normalized.trimmingCharacters(in:.punctuationCharacters)
++                if hideEntry && Self.events71.contains(action) {return false}
++                if hideGifts && (action.hasPrefix("送出") || action.hasPrefix("赠送")),
++                   let marker = action.lastIndex(where:{"x×✕*".contains($0)}) {
++                    let count = action[action.index(after:marker)...]
++                    if !count.isEmpty && count.allSatisfy({$0.isNumber}) {return false}
++                }
++            }
 +            if !words.isEmpty {
 +                let name = normalizedText(m.author)
 +                if words.contains(where:{normalized.contains($0) || name.contains($0)}) {return false}
@@ -988,7 +1001,7 @@ index cedff37..7affef8 100644
              return LoginResponse(
                  status: http.statusCode,
 diff --git a/DouTV/DouyinScripts.swift b/DouTV/DouyinScripts.swift
-index 2f09380..491de82 100644
+index 2f09380..7aa56e5 100644
 --- a/DouTV/DouyinScripts.swift
 +++ b/DouTV/DouyinScripts.swift
 @@ -99,6 +99,7 @@ enum DouyinScripts {
@@ -1012,7 +1025,7 @@ index 2f09380..491de82 100644
          offset: (item.offset_time || 0) / 1000
        }));
      return JSON.stringify({
-@@ -1680,7 +1687,17 @@ enum DouyinScripts {
+@@ -1680,7 +1687,18 @@ enum DouyinScripts {
            ? text.slice(separator + 1).trim()
            : text;
          if (!body) continue;
@@ -1020,10 +1033,11 @@ index 2f09380..491de82 100644
 +        const tag = String(node.className) + ' ' + String(node.dataset.e2e || '');
 +        const action = body.normalize('NFKC').replace(/[\u200b-\u200f\u2060\ufeff]/g,'').replace(/[!！~～。]+$/,'').trim();
 +        const systemNode = node.querySelector('[data-e2e="system-message"],[data-e2e="enter-message"],[data-e2e="like-message"],[data-e2e="room-notice"]');
-+        const gift = /gift[-_]|[-_]gift/i.test(tag) || node.querySelector('[data-e2e="gift-message"],[data-e2e="gift-combo"]') ||
++        const gift = /^(?:送出|赠送)(?:了)?\s*\S{1,30}\s*[x×✕*]\s*\d+$/i.test(action) || /gift[-_]|[-_]gift/i.test(tag) || node.querySelector('[data-e2e="gift-message"],[data-e2e="gift-combo"]') ||
 +          (!author && (/(?:送出|赠送)(?:了)?\s*.+?\s*[x×✕*]\s*\d+$/i.test(action) ||
 +            /^.{1,48}\s+(?:送出|赠送)(?:了)?\s*\S{1,24}$/.test(action)));
-+        const event = systemNode || /system-message|enter-message|room-notice|like-message|follow-message/i.test(tag) ||
++        const event = systemNode ||
++          /^(?:为主播点赞了|为主播点了赞|给主播点了赞|为主播点亮了爱心|加入了粉丝团|进入直播间|进入了直播间|加入了直播间|关注了主播|分享了直播间|为主播点赞\s*[x×]?\d+次?)$/.test(action) || /system-message|enter-message|room-notice|like-message|follow-message/i.test(tag) ||
 +          (!author && /(?:为主播点赞了|为主播点了赞|给主播点了赞|为主播点亮了爱心|加入了粉丝团|进入直播间|关注了主播|分享了直播间|为主播点赞\s*[x×]?\d+次?)$/.test(action)) ||
 +          (!author && (/(进入了直播间|加入了直播间|关注了主播|为主播点了赞)$/.test(body) ||
 +            /^.{1,48}\s+(?:来了|进入了直播间|加入直播间)[！!？?~～]*$/.test(action)));
@@ -1183,7 +1197,7 @@ index 5b742ec..0e1c6a2 100644
          do {
              do {
 diff --git a/DouTV/FeedViewModel.swift b/DouTV/FeedViewModel.swift
-index 1b57880..a6e12d0 100644
+index 1b57880..69b80d3 100644
 --- a/DouTV/FeedViewModel.swift
 +++ b/DouTV/FeedViewModel.swift
 @@ -1,3 +1,4 @@
@@ -2001,7 +2015,7 @@ index 1b57880..a6e12d0 100644
          libraryItems.removeAll()
          libraryLoading.removeAll()
          libraryErrors.removeAll()
-@@ -3958,4 +4094,196 @@ struct LiveChatMessage: Identifiable, Equatable {
+@@ -3958,4 +4094,197 @@ struct LiveChatMessage: Identifiable, Equatable {
      let author: String
      let text: String
      var isOwn = false
@@ -2192,7 +2206,8 @@ index 1b57880..a6e12d0 100644
 +        if prefs68.diagnostics == 2 {
 +            let stalls = log.map { $0.numberOfStalls }.flatMap { $0<0 ? nil : String($0) } ?? "—"
 +            let drops = log.map { $0.numberOfDroppedVideoFrames }.flatMap { $0<0 ? nil : String($0) } ?? "—"
-+            lines += ["等待约 \(ticks68) 秒   自动换线 \(switched68) 次","卡顿 \(stalls)   丢帧 \(drops)","距直播点 "+secs(lag),"起播约 "+secs(first68)+"   总等待约 "+String(totalWait68)+" 秒",playback.reason68 + (weak68 ? " · 暂停预热" : " · 允许预热")]
++            lines += ["等待约 \(ticks68) 秒   自动换线 \(switched68) 次","卡顿 \(stalls)   丢帧 \(drops)","距直播点 "+secs(lag),"起播约 "+secs(first68)+"   总等待约 "+String(totalWait68)+" 秒",playback.reason68 + (weak68 ? " · 暂停预热" : " · 允许预热"),
++                      "最近消息已过滤 "+String(max(0,liveChatMessages.count-visible68.count))+" 条"]
 +        }
 +        let value = lines.joined(separator:"\n")
 +        if metrics68 != value { metrics68 = value }

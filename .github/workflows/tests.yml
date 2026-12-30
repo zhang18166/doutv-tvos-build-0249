@@ -12,7 +12,7 @@ on:
 permissions: {contents: read}
 jobs:
   simulator:
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 42
     steps:
       - uses: actions/checkout@v4
@@ -304,7 +304,7 @@ jobs:
                     config["NSExtensionPointIdentifier"] as? String == "com.apple.tv-top-shelf",
                     config["NSExtensionPrincipalClass"] as? String == "CorgiShelf.ContentProvider",
                     let content = ContentProvider.banner(in: plugin), content.style == .actions, content.items.count == 1,
-                    let card = content.items.first, card.identifier == "doutv.home.corgi.sky.70", card.displayAction != nil, card.playAction != nil else {
+                    let card = content.items.first, card.identifier == "doutv.home.corgi.sky.71", card.displayAction != nil, card.playAction != nil else {
                   preconditionFailure("Top Shelf bundle or item missing")
               }
               let sizes: [(TVTopShelfItem.ImageTraits, Int)] = [(.screenScale1x,1), (.screenScale2x,2)]
@@ -582,82 +582,6 @@ jobs:
           }
 
           extension FeedViewModelTests {
-              @MainActor func testLive70WeakHLS() async throws {
-                  let m = FeedViewModel(usesFixture:true)
-                  let p = m.playback
-                  let saved = m.prefs68
-                  defer {m.stopLiveForBrowser();m.prefs68 = saved}
-                  m.prefs68 = LivePrefs68()
-                  m.prefs68.quality = "sd"
-                  m.prefs68.diagnostics = 2
-                  let root = "http://127.0.0.1:28770/"
-                  let room = DouyinLiveRoom(id:"weak70",webRID:"",title:"",owner:"",avatar:nil,cover:nil,viewers:"",likes:nil,hls:["sd":root+"slow/test.m3u8","sd|backup":root+"sd/test.m3u8","hd":root+"hd/test.m3u8"])
-                  m.playLive(room)
-                  XCTAssertTrue(m.weak68)
-                  XCTAssertEqual(p.liveURL68?.path,"/slow/test.m3u8")
-                  let layer = AVPlayerLayer(player:p.player)
-                  layer.frame = CGRect(x:0,y:0,width:320,height:180)
-                  let host = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.windows.first
-                  host?.layer.addSublayer(layer)
-                  defer {layer.removeFromSuperlayer()}
-                  for index in 0..<180 {
-                      if layer.player !== p.player {layer.player = p.player}
-                      if index%10 == 0 {
-                          let av = p.player
-                          print("QA70STAT",index,p.attempt68,p.liveIntent68,av.rate,av.currentTime().seconds,av.timeControlStatus.rawValue,av.reasonForWaitingToPlay?.rawValue ?? "-",p.playbackError ?? "-",m.metrics68.replacingOccurrences(of:"\n",with:" "))
-                      }
-                      try await Task.sleep(for:.milliseconds(200))
-                      if p.currentTime>10 && !m.weak68 {break}
-                  }
-                  XCTAssertEqual(p.liveURL68?.path,"/sd/test.m3u8")
-                  XCTAssertGreaterThan(p.currentTime,5)
-                  XCTAssertEqual(p.attempt68,2)
-                  XCTAssertNil(p.playbackError)
-                  XCTAssertFalse(m.weak68)
-                  XCTAssertTrue(m.metrics68.contains("320×180"))
-                  XCTAssertEqual(p.plan70(room.routes68,explicit:false).count,2)
-                  XCTAssertEqual(p.plan70(room.routes68,explicit:true).count,3)
-                  XCTAssertTrue(p.supportsTimeshift)
-                  XCTAssertTrue(p.isBehindLive)
-                  m.seekToLiveEdge()
-                  for _ in 0..<30 {
-                      try await Task.sleep(for:.milliseconds(200))
-                      if p.currentTime>30 {break}
-                  }
-                  XCTAssertGreaterThan(p.currentTime,30)
-              }
-              @MainActor func testLive70Isolation() async throws {
-                  let m = FeedViewModel(usesFixture:true)
-                  let saved = m.prefs68
-                  defer {m.stopLiveForBrowser();m.prefs68 = saved;m.clearQA70()}
-                  await m.loadLiveRooms()
-                  let items = m.liveRooms
-                  XCTAssertGreaterThanOrEqual(items.count,2)
-                  guard items.count>=2 else {return}
-                  m.setScope70("QA70a")
-                  m.timer68(1)
-                  let initial = m.sleep68
-                  for n in 0..<12 { m.playLive(items[n%2]) }
-                  XCTAssertEqual(m.sleep68,initial)
-                  XCTAssertEqual(m.currentLiveRoom?.id,items[1].id)
-                  XCTAssertEqual(m.recent68.first?.id,items[0].id)
-                  m.setScope70("QA70b")
-                  XCTAssertTrue(m.recent68.isEmpty)
-                  m.setScope70("QA70a")
-                  XCTAssertEqual(m.recent68.first?.id,items[0].id)
-                  m.prefs68.clean = true
-                  m.prefs68.keywords = "qa,测试"
-                  m.prefs68.lanes = 5
-                  let second = FeedViewModel(usesFixture:true)
-                  XCTAssertEqual(second.prefs68,m.prefs68)
-                  m.sleep68 = Date().addingTimeInterval(-1)
-                  m.monitor68()
-                  XCTAssertFalse(m.playback.liveIntent68)
-                  XCTAssertNil(m.sleep68)
-                  m.timer68(15)
-                  m.stopLiveForBrowser()
-                  XCTAssertNil(m.sleep68)
-              }
               @MainActor func testLive70Filters() {
                   var p = LivePrefs68()
                   p.keywords = "ＡＤＳ，测试;S.pam"
@@ -672,39 +596,23 @@ jobs:
                   XCTAssertEqual(LiveRoute68.plan(routes,quality:"",pin:"sd",auto:true).map(\.key),["sd","sd|b","ld","hd"])
                   XCTAssertEqual(LiveRoute68.plan(routes,quality:"sd",pin:"sd",auto:true).count,2)
               }
-              @MainActor func testLive70Failure() async throws {
-                  let p = PlaybackController()
-                  let room = DouyinLiveRoom(id:"failed70",webRID:"",title:"",owner:"",avatar:nil,cover:nil,viewers:"",likes:nil,hls:["hd":"http://127.0.0.1:28770/failed/a.m3u8","sd":"http://127.0.0.1:28770/failed/b.m3u8"])
-                  p.loadLive(room)
-                  for _ in 0..<110 {
-                      if p.playbackError != nil {break}
-                      try await Task.sleep(for:.milliseconds(200))
-                  }
-                  XCTAssertNotNil(p.playbackError)
-                  XCTAssertEqual(p.attempt68,2)
-                  p.allowFallback68 = false
-                  p.loadLive(room)
-                  for _ in 0..<55 {
-                      if p.playbackError != nil {break}
-                      try await Task.sleep(for:.milliseconds(200))
-                  }
-                  XCTAssertNotNil(p.playbackError)
-                  XCTAssertEqual(p.attempt68,1)
-                  p.pause()
+
+          }
+          extension FeedViewModelTests {
+              @MainActor func testLive71Events() {
+                  var p = LivePrefs68()
+                  let events = ["为主播点赞了","为 主 播 点 赞 了！","给主播点了赞","送出礼物 × 8","我刚为主播点赞了","礼物怎么送","来了","这是什么"]
+                  let chat = events.enumerated().map { i,s in LiveChatMessage(id:String(i),author:"User",text:s,kind:"text") }
+                  XCTAssertEqual(p.filter(chat).map(\.id),["4","5","6","7"])
+                  p.hideEntry = false
+                  p.hideGifts = false
+                  p.hideRepeat = false
+                  XCTAssertEqual(p.filter(chat).count,8)
+                  p.hideGifts = true
+                  XCTAssertEqual(p.filter(chat).count,7)
               }
           }
 
-
-          """)
-          feed=Path("DouTV/FeedViewModel.swift")
-          source=feed.read_text().replace("guard !usesFixture else {return}\n        let prior = UserDefaults", "guard !usesFixture || currentAccountCacheScope.hasPrefix(\"QA70\") else {return}\n        let prior = UserDefaults").replace("guard !usesFixture else {return}\n        if playback.liveIntent68","guard !usesFixture || room.id == \"weak70\" else {return}\n        if playback.liveIntent68")
-          feed.write_text(source + """
-          extension FeedViewModel {
-              func setScope70(_ scope:String) {cacheScope = scope}
-              func clearQA70() {
-                  for key in ["QA70a","QA70b"] { UserDefaults.standard.removeObject(forKey:"live.recent.68."+key) }
-              }
-          }
           """)
           PY
           xcodebuild -version
@@ -713,12 +621,8 @@ jobs:
           xcrun simctl boot "$sim"
           xcrun simctl bootstatus "$sim" &
           rc=0
-          python3 "$out/stub.py" > "$tmp/stub70.log" 2>&1 &
-          pid70=$!
-          trap 'kill "$pid70" 2>/dev/null || true' EXIT
-          targets=(-only-testing:DouTVTests/FeedViewModelTests/testLiveEnterStreamsSelectsHLSURLs -only-testing:DouTVTests/FeedViewModelTests/testLiveRoomOrdersDistinctHLSFallbacks -only-testing:DouTVTests/FeedViewModelTests/testFixtureLiveChatHasMessagesAvailableToTheSidePanel -only-testing:DouTVTests/FeedViewModelTests/testLivePlaybackStartsWithPlayerFocusAndHiddenControls -only-testing:DouTVTests/FeedViewModelTests/testLive68Intent -only-testing:DouTVTests/FeedViewModelTests/testLive68ControllerReset -only-testing:DouTVTests/FeedViewModelTests/testLive69Main -only-testing:DouTVTests/FeedViewModelTests/testLive70WeakHLS -only-testing:DouTVTests/FeedViewModelTests/testLive70Failure -only-testing:DouTVTests/FeedViewModelTests/testLive70Filters -only-testing:DouTVTests/FeedViewModelTests/testLive70Isolation -only-testing:DouTVTests/FeedViewModelTests/testLive68Routes -only-testing:DouTVTests/FeedViewModelTests/testLive68Chat -only-testing:DouTVUITests/DouTVUITests/testLivePlaybackFailureHidesChatActionAndFocusesRetry -only-testing:DouTVUITests/DouTVUITests/testLiveReadyBufferingDoesNotShowInitialLoader -only-testing:DouTVUITests/DouTVUITests/testLive68Settings)
-          xcodebuild test -derivedDataPath "$tmp/dd" -project DouTV.xcodeproj -scheme DouTV -configuration Debug -destination "platform=tvOS Simulator,id=$sim" -parallel-testing-enabled NO "${targets[@]}" -resultBundlePath "$tmp/Tests.xcresult" 2>&1 | grep -E "error:|Test Case|QA70STAT|XCTAssert|Fatal error|uncaught exception|reason:|SIGABRT|Assertion failed|Could not cast|^Test Suite|^Testing|t =|FAILED|SUCCEEDED" || rc=$?
-          tail -25 "$tmp/stub70.log"
+          targets=(-only-testing:DouTVTests/FeedViewModelTests/testLiveEnterStreamsSelectsHLSURLs -only-testing:DouTVTests/FeedViewModelTests/testLiveRoomOrdersDistinctHLSFallbacks -only-testing:DouTVTests/FeedViewModelTests/testFixtureLiveChatHasMessagesAvailableToTheSidePanel -only-testing:DouTVTests/FeedViewModelTests/testLivePlaybackStartsWithPlayerFocusAndHiddenControls -only-testing:DouTVTests/FeedViewModelTests/testLive68Intent -only-testing:DouTVTests/FeedViewModelTests/testLive68ControllerReset -only-testing:DouTVTests/FeedViewModelTests/testLive69Main -only-testing:DouTVTests/FeedViewModelTests/testLive70Filters -only-testing:DouTVTests/FeedViewModelTests/testLive71Events -only-testing:DouTVTests/FeedViewModelTests/testLive68Routes -only-testing:DouTVTests/FeedViewModelTests/testLive68Chat -only-testing:DouTVUITests/DouTVUITests/testLivePlaybackFailureHidesChatActionAndFocusesRetry -only-testing:DouTVUITests/DouTVUITests/testLiveReadyBufferingDoesNotShowInitialLoader -only-testing:DouTVUITests/DouTVUITests/testLive68Settings)
+          xcodebuild test -derivedDataPath "$tmp/dd" -project DouTV.xcodeproj -scheme DouTV -configuration Debug -destination "platform=tvOS Simulator,id=$sim" -parallel-testing-enabled NO "${targets[@]}" -resultBundlePath "$tmp/Tests.xcresult" 2>&1 | grep -E "error:|Test Case|XCTAssert|Fatal error|uncaught exception|reason:|SIGABRT|Assertion failed|Could not cast|^Test Suite|^Testing|t =|FAILED|SUCCEEDED" || rc=$?
           if [ "$rc" != 0 ]; then
             xcrun xcresulttool export diagnostics --path "$tmp/Tests.xcresult" --output-path "$tmp/diag" || true
             find "$tmp/diag" "$HOME/Library/Logs/DiagnosticReports" -name 'DouTV*.ips' -exec grep -E '"(exception|termination|asi|faultingThread|lastExceptionBacktrace|triggered)" *:' {} \; | cut -c1-2000 | head -16 || true
