@@ -396,3 +396,165 @@
             XCTAssertEqual(app.state,.runningForeground)
         }
     }
+
+    @MainActor
+    private func startExtra(_ configuration: String) {
+        app.terminate()
+        app.launchEnvironment["DOUTV_RATE_TEST"] = "1"
+        app.launchEnvironment["DOUTV_UI_AUTHENTICATED"] = "1"
+        app.launchEnvironment["DOUTV_MEDIA_TEST"] = "extra"
+        app.launchEnvironment["DOUTV_RATE_CONFIG"] = configuration
+        app.launch()
+        enterVideo()
+    }
+
+    @MainActor
+    private var sampleState: String { app.buttons["doutv.playback"].value as? String ?? "" }
+
+    @MainActor
+    private func checkRateAndTime(_ rates: String, seconds: Int = 0) {
+        let v = sampleState
+        XCTAssertTrue(v.contains("时间\(seconds) ") && v.contains("播放中"), v)
+        XCTAssertTrue(v.contains("刷新0 切换0"),v)
+        XCTAssertTrue(v.hasSuffix(rates),v)
+    }
+
+    @MainActor
+    func testExtraTransient() {
+        startExtra("default")
+        XCUIRemote.shared.press(.right,forDuration: 1.0)
+        pause(0.45)
+        checkRateAndTime("200/150")
+        XCTAssertFalse(app.descendants(matching: .any)["doutv.speed.held"].exists)
+    }
+
+    @MainActor
+    func testExtraLockRestore() {
+        startExtra("custom")
+        let remote = XCUIRemote.shared
+        let badge = app.descendants(matching: .any)["doutv.speed.held"]
+        for key in [XCUIRemote.Button.select,.menu] {
+            remote.press(.right,forDuration: 1.45)
+            XCTAssertTrue(badge.waitForExistence(timeout: 3))
+            let locked = sampleState
+            XCTAssertTrue(locked.hasSuffix("250"),locked)
+            remote.press(key)
+            pause(0.55)
+            checkRateAndTime("250/150")
+            XCTAssertFalse(badge.exists)
+            XCTAssertFalse(app.descendants(matching: .any)["doutv.progress"].exists)
+            XCTAssertFalse(app.buttons["doutv.more.comments"].exists)
+        }
+    }
+
+    @MainActor
+    func testExtraLockOff() {
+        startExtra("off")
+        XCUIRemote.shared.press(.right,forDuration: 3.55)
+        pause(0.45)
+        checkRateAndTime("175/150")
+        XCTAssertFalse(app.descendants(matching: .any)["doutv.speed.held"].exists)
+    }
+
+    @MainActor
+    func testExtraChangeWhileLocked() {
+        startExtra("custom")
+        let remote = XCUIRemote.shared
+        let badge = app.descendants(matching: .any)["doutv.speed.held"]
+        let title = app.staticTexts["doutv.title"].label
+        remote.press(.right,forDuration: 1.4)
+        XCTAssertTrue(badge.waitForExistence(timeout: 3))
+        press(.down)
+        pause(0.75)
+        XCTAssertNotEqual(title,app.staticTexts["doutv.title"].label)
+        XCTAssertFalse(badge.exists)
+        XCTAssertTrue(waitUntilFocused(app.buttons["doutv.playback"],timeout: 4))
+        XCTAssertTrue(sampleState.contains("播放中"))
+    }
+
+    @MainActor
+    func testExtraBoundsAndAccumulation() {
+        startExtra("default")
+        let remote = XCUIRemote.shared
+        remote.press(.left)
+        pause(0.8)
+        XCTAssertTrue(sampleState.contains("时间0 "),sampleState)
+        for _ in 0..<3 { remote.press(.right) }
+        pause(0.75)
+        XCTAssertTrue(sampleState.contains("时间45 "),sampleState)
+        for _ in 0..<3 { remote.press(.right) }
+        pause(0.75)
+        XCTAssertTrue(sampleState.contains("时间72 "),sampleState)
+        for _ in 0..<6 { remote.press(.left) }
+        pause(0.75)
+        XCTAssertTrue(sampleState.contains("时间0 "),sampleState)
+    }
+
+    @MainActor
+    func testExtraReverseHold() {
+        startExtra("default")
+        let remote = XCUIRemote.shared
+        for _ in 0..<3 { remote.press(.right) }
+        pause(0.8)
+        XCTAssertTrue(sampleState.contains("时间45 "),sampleState)
+        remote.press(.left,forDuration: 1.65)
+        pause(0.6)
+        let value = sampleState
+        XCTAssertTrue((34...43).contains { value.contains("时间\($0) ") },value)
+        pause(0.85)
+        XCTAssertEqual(sampleState,value)
+    }
+
+    @MainActor
+    func testExtraHoldMenuTwice() {
+        startExtra("default")
+        openPlaybackMenu()
+        XCUIRemote.shared.press(.playPause,forDuration: 0.96)
+        XCTAssertTrue(waitUntilFocused(app.buttons["doutv.playback"], timeout: 5))
+        pause(0.65)
+        let value = sampleState
+        XCTAssertTrue(value.contains("播放中") && value.contains("刷新0 切换0"),value)
+        XCTAssertFalse(app.buttons["doutv.more.comments"].exists)
+    }
+
+    @MainActor
+    func testExtraAlternateMenu() {
+        startExtra("default")
+        press(.select)
+        XCTAssertTrue(waitUntilFocused(app.descendants(matching: .any)["doutv.progress"],timeout: 5))
+        press(.up)
+        XCTAssertTrue(waitUntilFocused(app.buttons["doutv.action.more"],timeout: 5))
+        press(.select)
+        XCTAssertTrue(waitUntilFocused(app.buttons["doutv.more.comments"],timeout: 5))
+        press(.menu)
+        XCTAssertTrue(waitUntilFocused(app.buttons["doutv.playback"],timeout: 5))
+    }
+
+    @MainActor
+    func testExtraMenuActions() {
+        startExtra("default")
+        let title = app.staticTexts["doutv.title"].label
+        openPlaybackMenu()
+        for name in ["quality","speed","danmaku","caption-settings","loop","aspect","author","collect","refresh"] {
+            press(.down)
+            let button = app.buttons["doutv.more."+name]
+            XCTAssertTrue(waitUntilFocused(button, timeout: 5), name)
+            if ["speed","danmaku","loop","aspect","collect"].contains(name) {
+                let old = button.label
+                if name == "collect" { XCTAssertFalse(old.contains("取消收藏")) }
+                press(.select)
+                pause(0.4)
+                XCTAssertNotEqual(button.label,old,name)
+                if name != "speed" {
+                    press(.select)
+                    pause(0.45)
+                    XCTAssertEqual(button.label,old,name)
+                }
+            }
+            if name == "refresh" { press(.select) }
+        }
+        pause(1)
+        XCTAssertEqual(app.staticTexts["doutv.title"].label,title)
+        XCTAssertTrue(sampleState.contains("刷新1 切换0"),sampleState)
+    }
+
