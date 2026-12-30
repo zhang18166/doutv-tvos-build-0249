@@ -152,6 +152,20 @@ jobs:
               }
 
               @MainActor
+              func testLibraryBookmark66() async throws {
+                  let model = FeedViewModel(usesFixture:true)
+                  await model.start()
+                  let first = try XCTUnwrap(model.current)
+                  model.seedCollection66(first)
+                  model.playLibraryItem(first,kind:.collections)
+                  XCTAssertTrue(model.collected.contains(first.id))
+                  model.toggleCollect()
+                  XCTAssertFalse(model.collected.contains(first.id))
+                  model.playLibraryItem(first,kind:.collections)
+                  XCTAssertFalse(model.collected.contains(first.id))
+              }
+
+              @MainActor
               func testRapidSwitch66() async throws {
                   let model = FeedViewModel(usesFixture: true)
                   await model.start()
@@ -231,6 +245,11 @@ jobs:
               file.write_text(source.replace(old,new))
           patch('TVSettingsScreen','for (name, width) in [("DouShelf55",','exerciseCaptionContinuity()\n                for (name, width) in [("DouShelf55",')
           # Record calls to the real rate setter for the sample player (no live account or media).
+          patch('FeedViewModel','    func playLibraryItem(_ item: FeedItem, kind: DouyinLibraryKind) {',"""    func seedCollection66(_ item: FeedItem) {
+                  libraryItems[.collections] = [item]
+                  collected.remove(item.id)
+              }
+              func playLibraryItem(_ item: FeedItem, kind: DouyinLibraryKind) {""")
           patch('DouTVApp','        PlaybackExperience.migrate(.standard)',"""        if ProcessInfo.processInfo.environment["DOUTV_FONT_MIGRATION_TEST"] == "1" {
                       UserDefaults.standard.removeObject(forKey:"tv.danmaku.size.v2")
                       UserDefaults.standard.set(32,forKey:"tv.danmaku.size")
@@ -306,7 +325,7 @@ jobs:
           xcrun simctl boot "$sim"
           xcrun simctl bootstatus "$sim" &
           rc=0
-          targets=(-only-testing:DouTVUITests/DouTVUITests/testLocalGuide -only-testing:DouTVUITests/DouTVUITests/testPanelStability66 -only-testing:DouTVUITests/DouTVUITests/testColdFont66 -only-testing:DouTVUITests/DouTVUITests/testInterruption66 -only-testing:DouTVUITests/DouTVUITests/testErrorRecovery66 -only-testing:DouTVUITests/DouTVUITests/testLocalDock -only-testing:DouTVUITests/DouTVUITests/testV2Menu -only-testing:DouTVUITests/DouTVUITests/testV2CreatorTopic -only-testing:DouTVUITests/DouTVUITests/testV2Lock -only-testing:DouTVUITests/DouTVUITests/testV2Refresh -only-testing:DouTVUITests/DouTVUITests/testV2Switch30 -only-testing:DouTVUITests/DouTVUITests/testExtraTransient -only-testing:DouTVUITests/DouTVUITests/testExtraHoldMenuTwice -only-testing:DouTVTests/FeedViewModelTests/testV2CaptionMatrix -only-testing:DouTVTests/FeedViewModelTests/testRapidSwitch66 -only-testing:DouTVTests/FeedViewModelTests/testResourceState66 -only-testing:DouTVTests/FeedViewModelTests/testV2ReloadGeneration)
+          targets=(-only-testing:DouTVTests/FeedViewModelTests/testLibraryBookmark66 -only-testing:DouTVUITests/DouTVUITests/testCommentShortcut66 -only-testing:DouTVUITests/DouTVUITests/testLocalGuide -only-testing:DouTVUITests/DouTVUITests/testPanelStability66 -only-testing:DouTVUITests/DouTVUITests/testColdFont66 -only-testing:DouTVUITests/DouTVUITests/testInterruption66 -only-testing:DouTVUITests/DouTVUITests/testErrorRecovery66 -only-testing:DouTVUITests/DouTVUITests/testLocalDock -only-testing:DouTVUITests/DouTVUITests/testV2Menu -only-testing:DouTVUITests/DouTVUITests/testV2CreatorTopic -only-testing:DouTVUITests/DouTVUITests/testV2Lock -only-testing:DouTVUITests/DouTVUITests/testV2Refresh -only-testing:DouTVUITests/DouTVUITests/testV2Switch30 -only-testing:DouTVUITests/DouTVUITests/testExtraTransient -only-testing:DouTVUITests/DouTVUITests/testExtraHoldMenuTwice -only-testing:DouTVTests/FeedViewModelTests/testV2CaptionMatrix -only-testing:DouTVTests/FeedViewModelTests/testRapidSwitch66 -only-testing:DouTVTests/FeedViewModelTests/testResourceState66 -only-testing:DouTVTests/FeedViewModelTests/testV2ReloadGeneration)
           xcodebuild test -project DouTV.xcodeproj -scheme DouTV -configuration Debug -destination "platform=tvOS Simulator,id=$sim" -parallel-testing-enabled NO "${targets[@]}" -resultBundlePath "$tmp/Tests.xcresult" 2>&1 | grep -E "error:|Test Case|XCTAssert|^Test Suite|^Testing|t =|FAILED|SUCCEEDED" || rc=$?
           xcrun xcresulttool get test-results summary --path "$tmp/Tests.xcresult"
 

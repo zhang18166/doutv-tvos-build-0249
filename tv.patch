@@ -976,7 +976,7 @@ index 5b742ec..0e1c6a2 100644
          do {
              do {
 diff --git a/DouTV/FeedViewModel.swift b/DouTV/FeedViewModel.swift
-index 1b57880..8bef300 100644
+index 1b57880..4a72fa5 100644
 --- a/DouTV/FeedViewModel.swift
 +++ b/DouTV/FeedViewModel.swift
 @@ -1,3 +1,4 @@
@@ -1273,7 +1273,7 @@ index 1b57880..8bef300 100644
          showToast("清晰度已设为\(quality.title)")
      }
  
-@@ -1391,23 +1543,31 @@ final class FeedViewModel: ObservableObject {
+@@ -1391,40 +1543,61 @@ final class FeedViewModel: ObservableObject {
  
      func toggleLike() {
          guard let item = current else { return }
@@ -1307,7 +1307,37 @@ index 1b57880..8bef300 100644
              }
          }
      }
-@@ -1483,25 +1643,33 @@ final class FeedViewModel: ObservableObject {
+ 
++    // A library snapshot can predate an explicit local action.
++    private var localBookmarkState: [String: Bool] = [:]
++    private var pendingBookmarks: Set<String> = []
++
+     func toggleCollect() {
+         guard let item = current else { return }
++        guard !pendingBookmarks.contains(item.id) else { return }
++        let scope = cacheScope
++        let previous = localBookmarkState[item.id]
+         let wanted = !collected.contains(item.id)
++        localBookmarkState[item.id] = wanted
+         if wanted {
+             collected.insert(item.id)
+         } else {
+             collected.remove(item.id)
+         }
+         guard !usesFixture else { return }
++        pendingBookmarks.insert(item.id)
+         Task {
++            defer { if scope == cacheScope { pendingBookmarks.remove(item.id) } }
++            guard scope == cacheScope else { return }
+             do {
+                 try await client.setCollected(item, collected: wanted)
+             } catch {
++                guard scope == cacheScope else { return }
++                localBookmarkState[item.id] = previous
+                 if wanted {
+                     collected.remove(item.id)
+                 } else {
+@@ -1483,25 +1656,33 @@ final class FeedViewModel: ObservableObject {
          }
      }
  
@@ -1351,7 +1381,7 @@ index 1b57880..8bef300 100644
          }
          let cached = commentMemory[cacheKey]
          if reset, let cached {
-@@ -1565,6 +1733,7 @@ final class FeedViewModel: ObservableObject {
+@@ -1565,6 +1746,7 @@ final class FeedViewModel: ObservableObject {
              rememberComments(cacheKey)
          } catch {
              guard
@@ -1359,7 +1389,7 @@ index 1b57880..8bef300 100644
                  generation == commentRequestGeneration,
                  current?.id == itemID,
                  requestedScope == cacheScope
-@@ -1777,23 +1946,13 @@ final class FeedViewModel: ObservableObject {
+@@ -1777,23 +1959,13 @@ final class FeedViewModel: ObservableObject {
          }
      }
  
@@ -1388,7 +1418,7 @@ index 1b57880..8bef300 100644
          if !force, danmakuLoading, danmakuLoadingItemID == item.id {
              return
          }
-@@ -1863,39 +2022,35 @@ final class FeedViewModel: ObservableObject {
+@@ -1863,39 +2035,35 @@ final class FeedViewModel: ObservableObject {
          initialEndMilliseconds: Int
      ) {
          guard initialEndMilliseconds < totalMilliseconds else { return }
@@ -1451,7 +1481,7 @@ index 1b57880..8bef300 100644
                  }
              }
          }
-@@ -1904,10 +2059,9 @@ final class FeedViewModel: ObservableObject {
+@@ -1904,10 +2072,9 @@ final class FeedViewModel: ObservableObject {
      private func mergeDanmaku(_ batch: [DouyinDanmakuItem]) {
          guard !batch.isEmpty else { return }
          var seen = Set(danmakuItems.map(\.id))
@@ -1465,7 +1495,7 @@ index 1b57880..8bef300 100644
      }
  
      private func nextDanmakuWindowStart(
-@@ -1925,70 +2079,6 @@ final class FeedViewModel: ObservableObject {
+@@ -1925,70 +2092,6 @@ final class FeedViewModel: ObservableObject {
          )
      }
  
@@ -1536,7 +1566,18 @@ index 1b57880..8bef300 100644
      func selectSearchScope(_ scope: DouyinSearchScope) {
          guard searchScope != scope else { return }
          searchScope = scope
-@@ -3242,6 +3332,7 @@ final class FeedViewModel: ObservableObject {
+@@ -2602,6 +2705,10 @@ final class FeedViewModel: ObservableObject {
+         selectedChannel = .recommended
+         currentLiveRoom = nil
+         sequence = FeedSequencer(items: items, currentID: item.id)
++        if kind == .collections {
++            collected.formUnion(items.map(\.id).filter { localBookmarkState[$0] != false })
++        }
++        persistLikeState()
+         preserveSequenceOnNextRecommendationSelection = true
+         loadPlayback(
+             item,
+@@ -3242,6 +3349,7 @@ final class FeedViewModel: ObservableObject {
      }
  
      func pauseForInactivity() {
@@ -1544,7 +1585,7 @@ index 1b57880..8bef300 100644
          recommendationSeenHistory.flush()
          cancelUpcomingMediaPrefetch()
          shouldResumeAfterInactivity = playback.isPlaying
-@@ -3252,6 +3343,7 @@ final class FeedViewModel: ObservableObject {
+@@ -3252,6 +3360,7 @@ final class FeedViewModel: ObservableObject {
      }
  
      func beginCover() {
@@ -1552,7 +1593,7 @@ index 1b57880..8bef300 100644
          cancelUpcomingMediaPrefetch()
          shouldResumeAfterInactivity = playback.isPlaying
          playback.pause()
-@@ -3283,6 +3375,7 @@ final class FeedViewModel: ObservableObject {
+@@ -3283,6 +3392,7 @@ final class FeedViewModel: ObservableObject {
      }
  
      func setFeedPresentationActive(_ active: Bool) {
@@ -1560,7 +1601,20 @@ index 1b57880..8bef300 100644
          feedPresentationActive = active
          if active {
              scheduleLiveMetadataPrewarm()
-@@ -3525,11 +3618,15 @@ final class FeedViewModel: ObservableObject {
+@@ -3514,7 +3624,11 @@ final class FeedViewModel: ObservableObject {
+     private func persistLikeState() {
+         guard let item = current else { return }
+         if (item.userDigged ?? 0) == 1 { liked.insert(item.id) }
+-        if (item.isCollect ?? 0) == 1 { collected.insert(item.id) }
++        if let changed = localBookmarkState[item.id] {
++            if changed { collected.insert(item.id) } else { collected.remove(item.id) }
++        } else if item.isCollect == 1 {
++            collected.insert(item.id)
++        }
+     }
+ 
+     private func loadPlayback(
+@@ -3525,11 +3639,15 @@ final class FeedViewModel: ObservableObject {
          previousItem: FeedItem? = nil,
          previousItemCompleted: Bool = false
      ) {
@@ -1576,7 +1630,7 @@ index 1b57880..8bef300 100644
          if loadedDanmakuItemID != item.id {
              danmakuLoadGeneration &+= 1
              danmakuWindowTask?.cancel()
-@@ -3549,7 +3646,7 @@ final class FeedViewModel: ObservableObject {
+@@ -3549,7 +3667,7 @@ final class FeedViewModel: ObservableObject {
              maxResolution: videoQuality.maxResolution
          )
          let sourceURL = playbackURLs.first
@@ -1585,7 +1639,7 @@ index 1b57880..8bef300 100644
          prefetchUpcomingMedia()
          playback.load(
              item,
-@@ -3588,13 +3685,13 @@ final class FeedViewModel: ObservableObject {
+@@ -3588,13 +3706,13 @@ final class FeedViewModel: ObservableObject {
      }
  
      private func upcomingPlaybackSources(
@@ -1602,7 +1656,7 @@ index 1b57880..8bef300 100644
                      return nil
                  }
                  return PlaybackSource(itemID: item.id, url: url)
-@@ -3611,7 +3708,8 @@ final class FeedViewModel: ObservableObject {
+@@ -3611,7 +3729,8 @@ final class FeedViewModel: ObservableObject {
  
      private func prefetchUpcomingMedia() {
          cancelUpcomingMediaPrefetch()
@@ -1612,6 +1666,15 @@ index 1b57880..8bef300 100644
          guard !items.isEmpty else { return }
          mediaPrefetchTask = Task { [weak self] in
              for item in items {
+@@ -3799,6 +3918,8 @@ final class FeedViewModel: ObservableObject {
+     }
+ 
+     private func clearProfileLibraryState(removeCache: Bool = true) {
++        localBookmarkState.removeAll()
++        pendingBookmarks.removeAll()
+         libraryItems.removeAll()
+         libraryLoading.removeAll()
+         libraryErrors.removeAll()
 diff --git a/DouTV/Info.plist b/DouTV/Info.plist
 index edde787..f67c55e 100644
 --- a/DouTV/Info.plist
@@ -3506,7 +3569,7 @@ index bde9c18..8a8073e 100644
      }
  }
 diff --git a/DouTV/TVFeedScreen.swift b/DouTV/TVFeedScreen.swift
-index 304fc5c..fadde4c 100644
+index 304fc5c..e244517 100644
 --- a/DouTV/TVFeedScreen.swift
 +++ b/DouTV/TVFeedScreen.swift
 @@ -49,6 +49,42 @@ struct TVFeedScreen: View {
@@ -3897,7 +3960,7 @@ index 304fc5c..fadde4c 100644
 +    private var commentEntryHint: some View {
 +        ZStack {
 +            if commentHintVisible && commentHintReady {
-+                Label("长按播放/暂停键，选择「评论」", systemImage: "bubble.left.fill")
++                Label("看评论　按确认，再按 ↓", systemImage: "bubble.left.fill")
 +                    .font(.system(size: 28, weight: .medium))
 +                    .foregroundStyle(.white.opacity(0.94))
 +                    .padding(.horizontal, 28).padding(.vertical, 14)
@@ -4125,11 +4188,20 @@ index 304fc5c..fadde4c 100644
                  GeometryReader { proxy in
                      let trackWidth = max(
                          proxy.size.width
+@@ -1089,7 +1338,7 @@ struct TVFeedScreen: View {
+                         "\(FeedFormatting.duration(displayedTime))，" +
+                         "\(model.isPlaying ? "播放中" : "已暂停")"
+                     )
+-                    .accessibilityHint("左右快退快进，触摸面拖动预览时间并在松手后定位，上下切换到右侧操作按钮")
++                    .accessibilityHint("左右快退快进，触摸面拖动预览时间并在松手后定位，上键进入操作栏，下键打开评论")
+                     .accessibilityIdentifier("doutv.progress")
+                 }
+                 .frame(height: TVProgressChromeMetrics.frameHeight)
 @@ -1112,6 +1361,11 @@ struct TVFeedScreen: View {
                      Text(FeedFormatting.duration(displayedTime))
                          .accessibilityIdentifier("doutv.progress.current-time")
                      Spacer()
-+                    Text("← 快退  ·  → 快进  ·  ↑ 更多")
++                    Text("← 快退  ·  → 快进  ·  ↑ 更多  ·  ↓ 评论")
 +                        .font(.system(size: 21, weight: .medium))
 +                        .lineLimit(1)
 +                        .minimumScaleFactor(0.8)
@@ -4221,7 +4293,7 @@ index 304fc5c..fadde4c 100644
 -            return "上下只切换该作者的作品，左右移动到右侧操作按钮；按选择键打开进度条，进度条上左右快退快进，菜单键先返回视频，再次按下返回作者详情"
 -        }
 -        return "上下切换视频，右键进入右侧操作按钮；按选择键打开进度条，进度条上左右快退快进、上下切换到右侧操作按钮，点按播放暂停键切换播放，快速双击刷新当前视频流，菜单键打开导航"
-+        "上下换片，左右跳转十五秒，长按右键加速，确认或返回解除锁定。单击确认显示进度，双击点赞，长按临时加速。长按播放暂停打开评论等操作，双击刷新本视频。"
++        "上下换片，左右跳转十五秒，长按右键加速，确认或返回解除锁定。单击确认显示进度，再按下打开评论。双击点赞，长按临时加速。长按播放暂停打开评论等操作，双击刷新本视频。"
      }
  
      private func restorePlaybackFocus() {
@@ -4436,15 +4508,21 @@ index 304fc5c..fadde4c 100644
          switch direction {
          case .left:
              focused = .progress
-@@ -1743,6 +2084,7 @@ struct TVFeedScreen: View {
+@@ -1743,9 +2084,12 @@ struct TVFeedScreen: View {
              focused = .progress
              queueHorizontalTap(direction: .next)
          case .up:
 +            guard !speedLocked else { return }
              focusActionRailFromProgress(.more)
          case .down:
-             focused = .progress
-@@ -1817,10 +2159,12 @@ struct TVFeedScreen: View {
+-            focused = .progress
++            guard !speedLocked, !panelOwnsFocus else { return }
++            cancelPendingHorizontalTap()
++            openComments()
+         @unknown default:
+             break
+         }
+@@ -1817,10 +2161,12 @@ struct TVFeedScreen: View {
              return
          }
          model.playback.seek(to: targetTime)
@@ -4457,7 +4535,7 @@ index 304fc5c..fadde4c 100644
          lastActionRailTarget = target
          cancelPendingHorizontalTap()
          focused = target
-@@ -1829,15 +2173,18 @@ struct TVFeedScreen: View {
+@@ -1829,15 +2175,18 @@ struct TVFeedScreen: View {
      }
  
      private func handleMenuExit() {
@@ -4483,7 +4561,7 @@ index 304fc5c..fadde4c 100644
              return
          }
          if showAuthor {
-@@ -1858,6 +2205,10 @@ struct TVFeedScreen: View {
+@@ -1858,6 +2207,10 @@ struct TVFeedScreen: View {
              returnToVideo(showHint: true)
              return
          }
@@ -4494,7 +4572,7 @@ index 304fc5c..fadde4c 100644
          if presentationMode == .authorPlayback {
              onExitRoot?()
              return
-@@ -1967,6 +2318,7 @@ struct TVFeedScreen: View {
+@@ -1967,6 +2320,7 @@ struct TVFeedScreen: View {
              model.endAuthorPlayback()
          }
          focused = nil
@@ -4502,7 +4580,7 @@ index 304fc5c..fadde4c 100644
          withAnimation(.easeInOut(duration: 0.22)) {
              showAuthor = false
          }
-@@ -1974,7 +2326,7 @@ struct TVFeedScreen: View {
+@@ -1974,7 +2328,7 @@ struct TVFeedScreen: View {
              try? await Task.sleep(for: .milliseconds(440))
              guard
                  !showAuthor,
@@ -4511,7 +4589,7 @@ index 304fc5c..fadde4c 100644
                  !navigationVisible,
                  !showLogin
              else {
-@@ -1990,7 +2342,7 @@ struct TVFeedScreen: View {
+@@ -1990,7 +2344,7 @@ struct TVFeedScreen: View {
              try? await Task.sleep(for: .milliseconds(80))
              guard
                  !showAuthor,
@@ -4520,7 +4598,7 @@ index 304fc5c..fadde4c 100644
                  !navigationVisible,
                  !showLogin
              else {
-@@ -2008,49 +2360,112 @@ struct TVFeedScreen: View {
+@@ -2008,49 +2362,112 @@ struct TVFeedScreen: View {
          }
      }
  
@@ -4657,7 +4735,7 @@ index 304fc5c..fadde4c 100644
      private func handleActionRailMove(
          from source: TVFocusTarget,
          direction: MoveCommandDirection
-@@ -2089,7 +2504,7 @@ struct TVFeedScreen: View {
+@@ -2089,7 +2506,7 @@ struct TVFeedScreen: View {
      private func applyExplicitFocus(_ target: TVFocusTarget) {
          DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
              guard
@@ -4666,7 +4744,7 @@ index 304fc5c..fadde4c 100644
                  !showAuthor,
                  !showMore,
                  !showLogin,
-@@ -2107,7 +2522,7 @@ struct TVFeedScreen: View {
+@@ -2107,7 +2524,7 @@ struct TVFeedScreen: View {
      private func pinActionRailFocus(_ target: TVFocusTarget) {
          DispatchQueue.main.async {
              guard
@@ -4675,7 +4753,7 @@ index 304fc5c..fadde4c 100644
                  !showAuthor,
                  !showMore,
                  !showLogin,
-@@ -2129,22 +2544,18 @@ struct TVFeedScreen: View {
+@@ -2129,22 +2546,18 @@ struct TVFeedScreen: View {
      }
  
      private func beginHorizontalHold(_ direction: FeedDirection) {
@@ -4705,7 +4783,7 @@ index 304fc5c..fadde4c 100644
              }
          }
      }
-@@ -2154,45 +2565,25 @@ struct TVFeedScreen: View {
+@@ -2154,45 +2567,25 @@ struct TVFeedScreen: View {
          holdCycleTask?.cancel()
          holdCycleTask = nil
          activeHoldDirection = nil
@@ -4759,7 +4837,7 @@ index 304fc5c..fadde4c 100644
          @unknown default:
              focused = .playback
          }
-@@ -2205,6 +2596,7 @@ struct TVFeedScreen: View {
+@@ -2205,6 +2598,7 @@ struct TVFeedScreen: View {
             now - lastQueuedHorizontalAt < 0.08 {
              return
          }
@@ -4767,7 +4845,7 @@ index 304fc5c..fadde4c 100644
          lastQueuedHorizontalAt = now
          if pendingHorizontalDirection == direction {
              pendingHorizontalTapCount = min(pendingHorizontalTapCount + 1, 8)
-@@ -2253,17 +2645,19 @@ struct TVFeedScreen: View {
+@@ -2253,17 +2647,19 @@ struct TVFeedScreen: View {
      private func showHoldFeedback(direction: FeedDirection, speed: Float) {
          let prefix = direction == .next ? "快进" : "快退"
          withAnimation(.easeOut(duration: 0.1)) {
@@ -4792,7 +4870,7 @@ index 304fc5c..fadde4c 100644
              pagingLocked = false
          }
      }
-@@ -2278,14 +2672,101 @@ struct TVFeedScreen: View {
+@@ -2278,14 +2674,101 @@ struct TVFeedScreen: View {
          withAnimation(.easeOut(duration: 0.12)) {
              seekFeedback = "\(prefix) \(Int(abs(seconds))) 秒 · \(time)"
          }
@@ -4898,7 +4976,7 @@ index 304fc5c..fadde4c 100644
      }
  }
  
-@@ -2302,7 +2783,7 @@ private enum TVProgressChromeMetrics {
+@@ -2302,7 +2785,7 @@ private enum TVProgressChromeMetrics {
      static let frameHeight: CGFloat = 34
      static let thumbSize: CGFloat = 14
      static let statusSpacing: CGFloat = 16
@@ -5597,7 +5675,7 @@ index 1f68dbd..b5b01a6 100644
          }
      }
 diff --git a/DouTV/TVSettingsScreen.swift b/DouTV/TVSettingsScreen.swift
-index 2659185..266a1f1 100644
+index 2659185..65f1880 100644
 --- a/DouTV/TVSettingsScreen.swift
 +++ b/DouTV/TVSettingsScreen.swift
 @@ -1,15 +1,35 @@
@@ -6076,16 +6154,7 @@ index 2659185..266a1f1 100644
                      model.resetPlaybackSettings()
                  }
                  settingsAction(
-@@ -274,6 +671,8 @@ struct TVSettingsScreen: View {
-                     identifier: "doutv.settings.clear-cache"
-                 ) {
-                     model.refreshCacheUsage()
-+                await Task.yield()
-+                if !Task.isCancelled && focused == nil { focused = .remoteHelp }
-                     confirmClearCache = true
-                 }
-             }
-@@ -451,3 +850,243 @@ private struct TVBlockedKeywordsScreen: View {
+@@ -451,3 +848,243 @@ private struct TVBlockedKeywordsScreen: View {
          }
      }
  }
@@ -6127,7 +6196,7 @@ index 2659185..266a1f1 100644
 +            .init("更多播放操作", "也可单击确认，按上选中「更多」再确认。可进评论或选择重新加载。", .center, .up, .center)
 +        ]),
 +        ("评论", [
-+            .init("打开评论", "长按播放暂停键，选「评论」停靠。视频区上下换片，左键进入阅读。", .play, .center, .left),
++            .init("打开评论", "确认后按下，或长按播放暂停键选择「评论」。上下换片，左键阅读。", .center, .vertical, .left),
 +            .init("评论与话题", "评论里按左回视频换片。向上可查看作者和话题，返回回到原位置。", .left, .vertical),
 +            .init("查看楼中楼", "选有回复的评论，按确认展开，上下翻回复。返回收起并回到原评论。", .center, .vertical, .back),
 +            .init("关闭评论", "评论上按右可点赞或翻译。在主列表按返回关闭分屏。", .back)

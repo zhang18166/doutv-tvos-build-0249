@@ -663,3 +663,20 @@
         pause(0.7)
         XCTAssertTrue(sampleState.contains("时间15 "),sampleState)
     }
+
+    @MainActor
+    func testCommentShortcut66() {
+        startExtra("default")
+        let title = app.staticTexts["doutv.title"].label
+        press(.select)
+        XCTAssertTrue(waitUntilFocused(app.descendants(matching:.any)["doutv.progress"],timeout:6))
+        press(.down)
+        let hint = app.descendants(matching:.any)["doutv.comments.hint"]
+        XCTAssertTrue(hint.waitForExistence(timeout:8))
+        XCTAssertTrue(waitUntilFocused(app.buttons["doutv.playback"],timeout:6))
+        XCTAssertEqual(app.staticTexts["doutv.title"].label,title)
+        press(.down)
+        pause(1)
+        XCTAssertNotEqual(app.staticTexts["doutv.title"].label,title)
+        XCTAssertTrue(hint.exists)
+    }
