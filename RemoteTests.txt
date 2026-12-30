@@ -680,3 +680,30 @@
         XCTAssertNotEqual(app.staticTexts["doutv.title"].label,title)
         XCTAssertTrue(hint.exists)
     }
+
+    @MainActor
+    func testLive68Settings() {
+        app.terminate()
+        app.launchEnvironment["DOUTV_UI_FIXTURE"] = "1"
+        app.launchEnvironment["DOUTV_UI_AUTHENTICATED"] = "1"
+        app.launch()
+        enterVideo()
+        openSidebar()
+        press(.down)
+        pause()
+        press(.select)
+        let room = app.buttons["doutv.live.followed.live-fixture-1"]
+        XCTAssertTrue(waitUntilFocused(room,timeout:8))
+        press(.select)
+        pause(1)
+        press(.select)
+        pause(0.6)
+        press(.down)
+        XCTAssertTrue(waitUntilFocused(app.buttons["doutv.live.settings"],timeout:4))
+        press(.select)
+        XCTAssertTrue(app.buttons["doutv.live.metrics.toggle"].waitForExistence(timeout:5))
+        pause()
+        attach("Live68")
+        press(.menu)
+    }
+
