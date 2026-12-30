@@ -39,6 +39,7 @@ jobs:
           xcrun swift "$out/Icon.swift" "$out/Corgi.png" "DouTV/Assets.xcassets/App Icon & Top Shelf Image.brandassets"
           xcodebuild -version
           xcrun --sdk appletvos --show-sdk-version
+          xcrun --sdk appletvos --show-sdk-version
           grep -q a20561cd3a150d98f216fe5955d57c2499f7eab8 DouTV.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
           xcodebuild -quiet -project DouTV.xcodeproj -scheme DouTV -configuration Release -destination 'generic/platform=tvOS' -derivedDataPath "$tmp/Derived" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ARCHS=arm64 build
           app="$tmp/Derived/Build/Products/Release-appletvos/DouTV.app"

@@ -36,6 +36,7 @@ jobs:
           cp -R "$out/CorgiShelf" .
           python3 "$out/verify.py"
           swift test --package-path Packages/DouTVCore --filter PlaybackExperienceTests
+          xcrun --sdk appletvsimulator --show-sdk-version
           echo 'd5dbf5a36c7e81dc1940ac1b646b7fc982016135ccc0d9dace5719ba76888f0e  Corgi.png' | (cd "$out" && shasum -a 256 -c -)
           xcrun swift "$out/Icon.swift" "$out/Corgi.png" "DouTV/Assets.xcassets/App Icon & Top Shelf Image.brandassets"
           sed -i '' '/final class DouTVUITests: XCTestCase {/r '"$out"'/RemoteTests.txt' DouTVUITests/DouTVUITests.swift
@@ -98,6 +99,76 @@ jobs:
               precondition(timeline.sublayers?.count == 4)
               host.clear()
               precondition(host.layer.sublayers?.isEmpty ?? true)
+          }
+          ''')
+          tests = Path("DouTVTests/FeedViewModelTests.swift")
+          tests.write_text(tests.read_text()+'''
+          extension FeedViewModelTests {
+              @MainActor
+              func testV2CaptionMatrix() throws {
+                  let source = (0..<130).map {
+                      DouyinDanmakuItem(id: String($0), text: "中文 Hello 123！不同宽度" + String(repeating: "好", count: $0 % 15) + String($0),
+                                        offset: Double($0) / 4, color: 0x90ddff)
+                  }
+                  for frame in [CGSize(width: 1920,height: 1080), CGSize(width: 3840,height: 2160), CGSize(width: 1190,height: 1080)] {
+                      let area = TVFeedDanmakuLayout.region(height: frame.height, topInset: 64)
+                      for font in PlaybackExperience.captionSizes.map({ CGFloat($0) }) {
+                          let step = TVFeedDanmakuLayout.strideHeight(font)
+                          for limit in [0,1,3,8] {
+                              var slow = 0.0
+                              for multiplier in [0.5,1.0,1.5] {
+                                  let rows = TVFeedDanmakuLayout.make(items: source, density: .standard, size: frame,
+                                              topInset: 64, pointSize: font, rows: limit, speedMultiplier: multiplier)
+                                  let first = try XCTUnwrap(rows.first)
+                                  if slow == 0 { slow = first.duration }
+                                  XCTAssertEqual(first.duration * multiplier,slow * 0.5,accuracy: 0.00001)
+                                  var last = [Int: TVFeedDanmakuPlacement]()
+                                  for row in rows {
+                                      XCTAssertEqual(row.color, 0x90ddff)
+                                      XCTAssertGreaterThanOrEqual(row.lane,0)
+                                      if limit > 0 { XCTAssertLessThan(row.lane,limit) }
+                                      XCTAssertLessThanOrEqual(area.top + CGFloat(row.lane+1)*step,area.bottom)
+                                      if let prev = last[row.lane] {
+                                          let separation = CGFloat(row.start - prev.start) * prev.speed - prev.width
+                                          XCTAssertGreaterThanOrEqual(separation,TVFeedDanmakuLayout.gap - 0.01)
+                                          let remaining = max(0,prev.duration - (row.start - prev.start))
+                                          let incoming = frame.width - CGFloat(remaining)*row.speed
+                                          XCTAssertGreaterThanOrEqual(incoming,-0.01)
+                                      }
+                                      last[row.lane] = row
+                                  }
+                              }
+                          }
+                      }
+                  }
+              }
+
+              @MainActor
+              func testV2ReloadGeneration() async throws {
+                  let model = FeedViewModel(usesFixture: true)
+                  await model.start()
+                  let old = try XCTUnwrap(model.current?.id)
+                  model.reloadCurrentResource()
+                  model.reloadCurrentResource()
+                  XCTAssertTrue(model.playbackReloading)
+                  model.advance(.next)
+                  let target = try XCTUnwrap(model.current?.id)
+                  XCTAssertNotEqual(target,old)
+                  try await Task.sleep(for: .milliseconds(600))
+                  XCTAssertFalse(model.playbackReloading)
+                  XCTAssertEqual(model.current?.id,target)
+                  XCTAssertEqual(model.fixtureReloads,0)
+                  model.playback.pause()
+                  model.seek(by: 5)
+                  let pos = model.playback.currentTime
+                  model.reloadCurrentResource()
+                  model.reloadCurrentResource()
+                  try await Task.sleep(for: .milliseconds(700))
+                  XCTAssertEqual(model.fixtureReloads,1)
+                  XCTAssertEqual(model.current?.id,target)
+                  XCTAssertEqual(model.playback.currentTime,pos,accuracy: 0.01)
+                  XCTAssertFalse(model.isPlaying)
+              }
           }
           ''')
           def patch(name, old, new):
@@ -171,7 +242,7 @@ jobs:
           xcrun simctl boot "$sim"
           xcrun simctl bootstatus "$sim" &
           rc=0
-          xcodebuild test -project DouTV.xcodeproj -scheme DouTV -configuration Debug -destination "platform=tvOS Simulator,id=$sim" -parallel-testing-enabled NO -only-testing:DouTVUITests/DouTVUITests/testLocalGuide -only-testing:DouTVUITests/DouTVUITests/testLocalDock -only-testing:DouTVUITests/DouTVUITests/testLocalDirectSeek -only-testing:DouTVUITests/DouTVUITests/testLocalQR -only-testing:DouTVUITests/DouTVUITests/testLocalSlots -only-testing:DouTVUITests/DouTVUITests/testLocalSpeed -only-testing:DouTVUITests/DouTVUITests/testLocalLike -only-testing:DouTVUITests/DouTVUITests/testVideoSelectFocusesProgressWithoutChangingPlayback -only-testing:DouTVUITests/DouTVUITests/testV2Menu -only-testing:DouTVUITests/DouTVUITests/testV2Lock -only-testing:DouTVUITests/DouTVUITests/testV2Switch30 -only-testing:DouTVUITests/DouTVUITests/testV2Refresh -only-testing:DouTVUITests/DouTVUITests/testV2RefreshFailure -resultBundlePath "$tmp/Tests.xcresult" 2>&1 | grep -E "error:|Test Case|XCTAssert|^Test Suite|^Testing|t =|FAILED|SUCCEEDED" || rc=$?
+          xcodebuild test -project DouTV.xcodeproj -scheme DouTV -configuration Debug -destination "platform=tvOS Simulator,id=$sim" -parallel-testing-enabled NO -only-testing:DouTVUITests/DouTVUITests/testLocalGuide -only-testing:DouTVUITests/DouTVUITests/testLocalDock -only-testing:DouTVUITests/DouTVUITests/testLocalDirectSeek -only-testing:DouTVUITests/DouTVUITests/testLocalQR -only-testing:DouTVUITests/DouTVUITests/testLocalSlots -only-testing:DouTVUITests/DouTVUITests/testLocalSpeed -only-testing:DouTVUITests/DouTVUITests/testLocalLike -only-testing:DouTVUITests/DouTVUITests/testVideoSelectFocusesProgressWithoutChangingPlayback -only-testing:DouTVUITests/DouTVUITests/testV2Menu -only-testing:DouTVUITests/DouTVUITests/testV2Lock -only-testing:DouTVUITests/DouTVUITests/testV2Switch30 -only-testing:DouTVUITests/DouTVUITests/testV2Refresh -only-testing:DouTVUITests/DouTVUITests/testV2RefreshFailure -only-testing:DouTVTests/FeedViewModelTests/testV2CaptionMatrix -only-testing:DouTVTests/FeedViewModelTests/testV2ReloadGeneration -only-testing:DouTVTests/FeedViewModelTests/testFixtureProvidesPlayableDefaultFeed -only-testing:DouTVTests/FeedViewModelTests/testMemoryWarningCancelsPreloadedPlayers -only-testing:DouTVTests/FeedViewModelTests/testSeekDoesNotRevealHiddenPlaybackChrome -only-testing:DouTVTests/FeedViewModelTests/testPlayPausePreservesShortsProgressVisibility -only-testing:DouTVTests/FeedViewModelTests/testFixtureCommentsExposePaginationCompletion -only-testing:DouTVTests/FeedViewModelTests/testDanmakuLoadsAutomaticallyAndCanBeDisabled -only-testing:DouTVTests/FeedViewModelTests/testFixtureSearchScopesPopulateReferenceTabs -only-testing:DouTVTests/FeedViewModelTests/testFixtureAuthorWorksArePlayableAndUnique -only-testing:DouTVTests/FeedViewModelTests/testAuthorPlaybackRestoresUnderlyingFeed -only-testing:DouTVTests/FeedViewModelTests/testPlayerSurfaceAppliesFitGravityWithoutImplicitAnimation -only-testing:DouTVTests/FeedViewModelTests/testLibraryCacheRecordRoundTripsNetworkSnapshot -resultBundlePath "$tmp/Tests.xcresult" 2>&1 | grep -E "error:|Test Case|XCTAssert|^Test Suite|^Testing|t =|FAILED|SUCCEEDED" || rc=$?
           xcrun xcresulttool get test-results summary --path "$tmp/Tests.xcresult"
 
           xcrun xcresulttool export attachments --path "$tmp/Tests.xcresult" --output-path "$out/previews"
