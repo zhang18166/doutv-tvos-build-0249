@@ -1,5 +1,5 @@
 diff --git a/DouTV.xcodeproj/project.pbxproj b/DouTV.xcodeproj/project.pbxproj
-index c8c419e..6cb959d 100644
+index c8c419e..543ef08 100644
 --- a/DouTV.xcodeproj/project.pbxproj
 +++ b/DouTV.xcodeproj/project.pbxproj
 @@ -5,6 +5,58 @@
@@ -27,11 +27,11 @@ index c8c419e..6cb959d 100644
 +		AA56B0000000000000000020 = {isa = XCBuildConfiguration; buildSettings = {
 +                APPLICATION_EXTENSION_API_ONLY = YES;
 +                CODE_SIGN_STYLE = Automatic;
-+                CURRENT_PROJECT_VERSION = 66;
++                CURRENT_PROJECT_VERSION = 67;
 +                GENERATE_INFOPLIST_FILE = NO;
 +                INFOPLIST_FILE = CorgiShelf/Info.plist;
 +                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
-+                MARKETING_VERSION = 0.2.59;
++                MARKETING_VERSION = 0.2.60;
 +                PRODUCT_BUNDLE_IDENTIFIER = app.doutv.client.CorgiShelf;
 +                PRODUCT_NAME = "$(TARGET_NAME)";
 +                SDKROOT = appletvos;
@@ -44,11 +44,11 @@ index c8c419e..6cb959d 100644
 +		AA56B0000000000000000021 = {isa = XCBuildConfiguration; buildSettings = {
 +                APPLICATION_EXTENSION_API_ONLY = YES;
 +                CODE_SIGN_STYLE = Automatic;
-+                CURRENT_PROJECT_VERSION = 66;
++                CURRENT_PROJECT_VERSION = 67;
 +                GENERATE_INFOPLIST_FILE = NO;
 +                INFOPLIST_FILE = CorgiShelf/Info.plist;
 +                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
-+                MARKETING_VERSION = 0.2.59;
++                MARKETING_VERSION = 0.2.60;
 +                PRODUCT_BUNDLE_IDENTIFIER = app.doutv.client.CorgiShelf;
 +                PRODUCT_NAME = "$(TARGET_NAME)";
 +                SDKROOT = appletvos;
@@ -135,7 +135,7 @@ index c8c419e..6cb959d 100644
  				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 51;
-+				CURRENT_PROJECT_VERSION = 66;
++				CURRENT_PROJECT_VERSION = 67;
  				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
  				DEVELOPMENT_TEAM = "";
  				ENABLE_NS_ASSERTIONS = NO;
@@ -144,7 +144,7 @@ index c8c419e..6cb959d 100644
  				GCC_WARN_UNUSED_FUNCTION = YES;
  				GCC_WARN_UNUSED_VARIABLE = YES;
 -				MARKETING_VERSION = 0.2.49;
-+				MARKETING_VERSION = 0.2.59;
++				MARKETING_VERSION = 0.2.60;
  				MTL_ENABLE_DEBUG_INFO = NO;
  				MTL_FAST_MATH = YES;
  				OTHER_SWIFT_FLAGS = "$(inherited) -file-prefix-map $(HOME)=~ -debug-prefix-map $(HOME)=~";
@@ -153,7 +153,7 @@ index c8c419e..6cb959d 100644
  				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 51;
-+				CURRENT_PROJECT_VERSION = 66;
++				CURRENT_PROJECT_VERSION = 67;
  				DEBUG_INFORMATION_FORMAT = dwarf;
  				DEVELOPMENT_TEAM = "";
  				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -162,7 +162,7 @@ index c8c419e..6cb959d 100644
  				GCC_WARN_UNUSED_FUNCTION = YES;
  				GCC_WARN_UNUSED_VARIABLE = YES;
 -				MARKETING_VERSION = 0.2.49;
-+				MARKETING_VERSION = 0.2.59;
++				MARKETING_VERSION = 0.2.60;
  				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
  				MTL_FAST_MATH = YES;
  				ONLY_ACTIVE_ARCH = YES;
@@ -6399,7 +6399,7 @@ index 2659185..65f1880 100644
 +    }
 +}
 diff --git a/Packages/DouTVCore/Sources/DouTVCore/FeedModels.swift b/Packages/DouTVCore/Sources/DouTVCore/FeedModels.swift
-index 53586d1..bbba1e0 100644
+index 53586d1..1cfac5b 100644
 --- a/Packages/DouTVCore/Sources/DouTVCore/FeedModels.swift
 +++ b/Packages/DouTVCore/Sources/DouTVCore/FeedModels.swift
 @@ -12,6 +12,7 @@ public struct FeedAuthor: Codable, Equatable, Hashable, Sendable {
@@ -6444,6 +6444,27 @@ index 53586d1..bbba1e0 100644
      }
  
      public var hasExtendedProfile: Bool {
+@@ -370,10 +375,16 @@ public struct FeedItem: Codable, Equatable, Identifiable, Sendable {
+         }
+ 
+         if let maxResolution, let gears, !gears.isEmpty {
+-            for gear in gears
+-            .filter({ $0.resolution > 0 && $0.resolution <= maxResolution })
+-            .sorted(by: { $0.resolution > $1.resolution }) {
+-                guard gear.url != play else { continue }
++            let ranked = gears
++                .filter { $0.resolution > 0 && $0.resolution <= maxResolution }
++                .sorted { $0.resolution > $1.resolution }
++            // A default URL may be the only source at the selected resolution.
++            // Prefer a dedicated URL on ties, without promoting a lower tier.
++            if let best = ranked.first, best.url == play,
++               !ranked.contains(where: { $0.resolution == best.resolution && $0.url != play }) {
++                append(play)
++            }
++            for gear in ranked where gear.url != play {
+                 append(gear.url)
+             }
+             append(play)
 diff --git a/Packages/DouTVCore/Sources/DouTVCore/PlaybackExperience.swift b/Packages/DouTVCore/Sources/DouTVCore/PlaybackExperience.swift
 new file mode 100644
 index 0000000..f4c006a

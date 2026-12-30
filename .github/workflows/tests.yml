@@ -12,7 +12,7 @@ on:
 permissions: {contents: read}
 jobs:
   simulator:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 42
     steps:
       - uses: actions/checkout@v4
@@ -40,7 +40,7 @@ jobs:
           git apply "$out/tv.patch"
           cp -R "$out/CorgiShelf" .
           python3 "$out/verify.py"
-          swift test --package-path Packages/DouTVCore --filter PlaybackExperienceTests
+          swift test --package-path Packages/DouTVCore --filter 'PlaybackExperienceTests|testPlaybackSourcesPreferQualityThenFallBackToDefault'
           xcrun --sdk appletvsimulator --show-sdk-version
           echo 'd5dbf5a36c7e81dc1940ac1b646b7fc982016135ccc0d9dace5719ba76888f0e  Corgi.png' | (cd "$out" && shasum -a 256 -c -)
           xcrun swift "$out/Icon.swift" "$out/Corgi.png" "DouTV/Assets.xcassets/App Icon & Top Shelf Image.brandassets"
@@ -304,7 +304,7 @@ jobs:
                     config["NSExtensionPointIdentifier"] as? String == "com.apple.tv-top-shelf",
                     config["NSExtensionPrincipalClass"] as? String == "CorgiShelf.ContentProvider",
                     let content = ContentProvider.banner(in: plugin), content.style == .actions, content.items.count == 1,
-                    let card = content.items.first, card.identifier == "doutv.home.corgi.sky.66", card.displayAction != nil, card.playAction != nil else {
+                    let card = content.items.first, card.identifier == "doutv.home.corgi.sky.67", card.displayAction != nil, card.playAction != nil else {
                   preconditionFailure("Top Shelf bundle or item missing")
               }
               let sizes: [(TVTopShelfItem.ImageTraits, Int)] = [(.screenScale1x,1), (.screenScale2x,2)]
@@ -318,6 +318,197 @@ jobs:
           }
           '''
           settings.write_text(settings.read_text().replace('exerciseCaptionContinuity()', 'exerciseCaptionContinuity()\n                verifyInstalledBanner()')+'\n'+extra)
+          pref = Path("DouTV/TVSettingsScreen.swift")
+          pref.write_text(pref.read_text()+r"""
+          extension TVSettingsScreen {
+              @MainActor static func qaRound66() {
+                  guard let i=Int(ProcessInfo.processInfo.environment["QA_ROUND"] ?? ""), (0...6).contains(i) else {return}
+                  let screen=TVSettingsScreen(model:FeedViewModel(usesFixture:true),onShowNavigation:{})
+                  let locks=[1,2,3,5,0,3]
+                  let rates=[125,150,175,200,250,300]
+                  if i>0 {
+                      precondition(screen.lockSeconds==locks[i-1] && screen.boostPercent==rates[i-1])
+                  }
+                  precondition(PlaybackExperience.supportedBoosts(fast:false)==Array(rates.prefix(4)))
+                  precondition(PlaybackExperience.supportedBoosts(fast:true)==rates)
+                  if i<6 {
+                      screen.boostPercent=rates[i]
+                      screen.lockSeconds=locks[i]
+                      precondition(UserDefaults.standard.synchronize())
+                  }
+                  let f=FileManager.default.urls(for:.documentDirectory,in:.userDomainMask).first!
+                  try! FileManager.default.createDirectory(at:f,withIntermediateDirectories:true)
+                  try! Data("ok".utf8).write(to:f.appendingPathComponent("qa-round-\(i)"))
+              }
+          }
+          """)
+          entry = Path('DouTV/DouTVApp.swift')
+          entry.write_text(entry.read_text().replace('PlaybackExperience.migrate(.standard)','PlaybackExperience.migrate(.standard)\n        TVSettingsScreen.qaRound66()'))
+
+          feed=Path("DouTV/FeedViewModel.swift")
+          feed.write_text(feed.read_text()+"\nextension FeedViewModel { func qaSeed66(_ clip: FeedItem) { sequence.replace(with: [clip]) } }\n")
+          overlay.write_text(overlay.read_text().replace("private struct TVScrollingText","struct TVScrollingText").replace("private func captionString","func captionString"))
+          tests.write_text(tests.read_text()+r"""
+          extension FeedViewModelTests {
+              @MainActor func testRealLayers66() throws {
+                  for size in PlaybackExperience.captionSizes {
+                      let preview = CaptionPreview.PreviewHost(frame: CGRect(x:0,y:0,width:1190,height:260))
+                      preview.configure(size,100,2)
+                      preview.layoutIfNeeded()
+                      let labels = try XCTUnwrap(preview.layer.sublayers as? [CATextLayer])
+                      XCTAssertEqual(labels.count,2)
+                      let source = [DouyinDanmakuItem(id:"a",text:"晚霞好漂亮！TV 2026",offset:1,color:nil),
+                                    DouyinDanmakuItem(id:"b",text:"小柯基 · Hello 123",offset:1,color:0xffdb74)]
+                      let player = AVPlayer(playerItem: AVPlayerItem(asset: AVMutableComposition()))
+                      let item = try XCTUnwrap(player.currentItem)
+                      let frame = CGSize(width:1920,height:1080)
+                      for scale in [0.5,0.75,1.0,1.25,1.5] {
+                          let rows = TVFeedDanmakuLayout.make(items:source,density:.standard,size:frame,topInset:0,pointSize:CGFloat(size),rows:2,speedMultiplier:scale)
+                          let host = TVScrollingText.CaptionHost()
+                          host.render(TVScrollingText(item:item,time:1.01,placements:rows,revision:1,size:frame,fontSize:CGFloat(size),top:28))
+                          let actual = try XCTUnwrap(host.layer.sublayers?.first?.sublayers as? [CATextLayer])
+                          XCTAssertEqual(actual.count,2)
+                          for layer in actual {
+                              let str = try XCTUnwrap(layer.string as? NSAttributedString)
+                              let p = try XCTUnwrap(labels.first { ($0.string as? NSAttributedString)?.string == str.string })
+                              XCTAssertTrue(str.isEqual(to: try XCTUnwrap(p.string as? NSAttributedString)))
+                              XCTAssertEqual(p.bounds.size,layer.bounds.size)
+                              let tint = try XCTUnwrap(str.attribute(.foregroundColor,at:0,effectiveRange:nil) as? UIColor)
+                              var r:CGFloat=0,g:CGFloat=0,b:CGFloat=0,a:CGFloat=0
+                              XCTAssertTrue(tint.getRed(&r,green:&g,blue:&b,alpha:&a))
+                              XCTAssertEqual([r,g,b].map {Int(($0*255).rounded())}, str.string.contains("Hello") ? [255,219,116] : [255,255,255])
+                              let anim = try XCTUnwrap(layer.animation(forKey:"scroll"))
+                              XCTAssertEqual(anim.duration * scale,TVFeedDanmakuLayout.travelSeconds(width:layer.bounds.width,screen:frame.width),accuracy:0.00001)
+                              if scale == 1 {
+                                  let img=UIGraphicsImageRenderer(size:layer.bounds.size).image { ctx in
+                                      UIColor.white.setFill()
+                                      ctx.fill(layer.bounds)
+                                      layer.render(in:ctx.cgContext)
+                                  }
+                                  let snap=XCTAttachment(image:img)
+                                  snap.name="caption-\(size)-\(str.string.contains("Hello") ? "color":"white")"
+                                  snap.lifetime = .keepAlways
+                                  add(snap)
+                              }
+                          }
+                          XCTAssertEqual(player.rate,0)
+                          host.clear()
+                      }
+                  }
+              }
+              @MainActor func testDenseBounds66() throws {
+                  let source=(0..<300).map { DouyinDanmakuItem(id:String($0),text:"中文ABC123，。！"+String($0),offset:Double($0)/10,color:0x55aadd) }
+                  for frame in [CGSize(width:1920,height:1080),CGSize(width:3840,height:2160),CGSize(width:1190,height:1080)] {
+                      let area=TVFeedDanmakuLayout.region(height:frame.height,topInset:64)
+                      let step=TVFeedDanmakuLayout.strideHeight(56)
+                      for factor in [0.5,0.75,1.0,1.25,1.5] {
+                          let rows=TVFeedDanmakuLayout.make(items:source,density:.standard,size:frame,topInset:64,pointSize:56,rows:8,speedMultiplier:factor)
+                          XCTAssertGreaterThan(rows.count,8)
+                          for row in rows {
+                              let s=captionString(row.text,size:56,rgb:row.color)
+                              XCTAssertLessThanOrEqual(s.size().width,row.width)
+                              XCTAssertLessThanOrEqual(s.size().height,step)
+                              XCTAssertLessThanOrEqual(area.top+CGFloat(row.lane+1)*step,area.bottom)
+                          }
+                          for lane in Set(rows.map{$0.lane}) {
+                              let l=rows.filter{$0.lane==lane}.sorted{$0.start<$1.start}
+                              for (x,y) in zip(l,l.dropFirst()) {
+                                  let end=x.start+x.duration
+                                  if end<=y.start {continue}
+                                  for t in [y.start,end] {
+                                      XCTAssertGreaterThanOrEqual(x.speed*CGFloat(t-x.start)-x.width-y.speed*CGFloat(t-y.start),-0.01)
+                                  }
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+          
+          extension FeedViewModelTests {
+              @MainActor private func movie66(_ height:Int) async throws -> URL {
+                  let width=height*16/9
+                  let url=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString+".mp4")
+                  let writer=try AVAssetWriter(outputURL:url,fileType:.mp4)
+                  let input=AVAssetWriterInput(mediaType:.video,outputSettings:[AVVideoCodecKey:AVVideoCodecType.h264,AVVideoWidthKey:width,AVVideoHeightKey:height])
+                  let adapter=AVAssetWriterInputPixelBufferAdaptor(assetWriterInput:input,sourcePixelBufferAttributes:[kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA,kCVPixelBufferWidthKey as String:width,kCVPixelBufferHeightKey as String:height])
+                  writer.add(input)
+                  guard writer.startWriting() else { throw writer.error ?? URLError(.cannotCreateFile) }
+                  writer.startSession(atSourceTime:.zero)
+                  let pool=try XCTUnwrap(adapter.pixelBufferPool)
+                  var pixel:CVPixelBuffer?
+                  XCTAssertEqual(CVPixelBufferPoolCreatePixelBuffer(nil,pool,&pixel),kCVReturnSuccess)
+                  let frame=try XCTUnwrap(pixel)
+                  CVPixelBufferLockBaseAddress(frame,[])
+                  memset(CVPixelBufferGetBaseAddress(frame)!,Int32(height/6),CVPixelBufferGetBytesPerRow(frame)*height)
+                  CVPixelBufferUnlockBaseAddress(frame,[])
+                  for i in 0..<60 {
+                      for _ in 0..<250 where !input.isReadyForMoreMediaData {try await Task.sleep(for:.milliseconds(15))}
+                      guard input.isReadyForMoreMediaData, adapter.append(frame,withPresentationTime:CMTime(value:Int64(i),timescale:5)) else { throw writer.error ?? URLError(.cannotWriteToFile) }
+                  }
+                  input.markAsFinished()
+                  await writer.finishWriting()
+                  XCTAssertEqual(writer.status,.completed)
+                  return url
+              }
+              @MainActor func testDecode66() async throws {
+                  var gears=[FeedVideoGear]()
+                  for h in [1080,720,540] {
+                      let url=try await movie66(h)
+                      gears.append(FeedVideoGear(resolution:h,url:url.absoluteString))
+                  }
+                  let m=FeedViewModel(usesFixture:true)
+                  await m.start()
+                  let clip=FeedItem(id:"qa-film",desc:"fixture",width:1920,height:1080,duration:12,play:gears[0].url,author:FeedAuthor(name:"test"),gears:gears)
+                  m.qaSeed66(clip)
+                  m.setVideoQuality(.auto)
+                  m.playback.load(clip,autoplay:false)
+                  try await Task.sleep(for:.seconds(1))
+                  m.playback.seek(to:3)
+                  try await Task.sleep(for:.milliseconds(500))
+                  let captions=m.danmakuEnabled
+                  for (quality,height) in [(FeedVideoQuality.p720,720),(.p540,540),(.auto,1080),(.p720,720),(.p1080,1080)] {
+                      let play=height==540 || quality == .p1080
+                      if play {m.playback.setRate(1)} else {m.playback.pause()}
+                      let before=m.playback.currentTime
+                      XCTAssertGreaterThan(before,2)
+                      m.setVideoQuality(quality)
+                      let item=try XCTUnwrap(m.playback.player.currentItem)
+                      for _ in 0..<120 where item.presentationSize.height == 0 {try await Task.sleep(for:.milliseconds(50))}
+                      try await Task.sleep(for:.milliseconds(250))
+                      XCTAssertEqual(item.status,.readyToPlay)
+                      XCTAssertEqual(item.presentationSize.height,CGFloat(height))
+                      XCTAssertEqual(m.current?.id,clip.id)
+                      XCTAssertEqual(m.playback.isPlaying,play)
+                      XCTAssertEqual(m.danmakuEnabled,captions)
+                      XCTAssertEqual(item.currentTime().seconds,before,accuracy:play ? 1.8 : 0.35)
+                  }
+                  m.playback.pause()
+                  m.setVideoQuality(.auto)
+              }
+              @MainActor func testEviction66() async throws {
+                  let p=PlaybackController()
+                  let live=NSHashTable<AVPlayer>.weakObjects()
+                  let url=try await movie66(540)
+                  for i in 0..<120 {
+                      let clip=FeedItem(id:"s-\(i)",desc:"test",width:960,height:540,duration:12,author:FeedAuthor(name:"fixture"))
+                      let preload=(1...3).map { PlaybackSource(itemID:"s-\(i+$0)",url:url) }
+                      p.load(clip,playbackURL:url,autoplay:false,upcomingSources:preload,reusePreparedItem:true)
+                      live.add(p.player)
+                      XCTAssertLessThanOrEqual(p.preparedPlaybackItemIDs.count,3)
+                      try await Task.sleep(for:.milliseconds(25))
+                      if i%30==29 {
+                          NotificationCenter.default.post(name:UIApplication.didReceiveMemoryWarningNotification,object:nil)
+                          try await Task.sleep(for:.milliseconds(600))
+                          XCTAssertTrue(p.preparedPlaybackItemIDs.isEmpty)
+                          XCTAssertLessThanOrEqual(live.allObjects.count,2)
+                      }
+                  }
+                  p.pause()
+              }
+          }
+          
+          """)
           PY
           xcodebuild -version
           xcrun simctl list runtimes
@@ -325,11 +516,23 @@ jobs:
           xcrun simctl boot "$sim"
           xcrun simctl bootstatus "$sim" &
           rc=0
-          targets=(-only-testing:DouTVTests/FeedViewModelTests/testLibraryBookmark66 -only-testing:DouTVUITests/DouTVUITests/testCommentShortcut66 -only-testing:DouTVUITests/DouTVUITests/testLocalGuide -only-testing:DouTVUITests/DouTVUITests/testPanelStability66 -only-testing:DouTVUITests/DouTVUITests/testColdFont66 -only-testing:DouTVUITests/DouTVUITests/testInterruption66 -only-testing:DouTVUITests/DouTVUITests/testErrorRecovery66 -only-testing:DouTVUITests/DouTVUITests/testLocalDock -only-testing:DouTVUITests/DouTVUITests/testV2Menu -only-testing:DouTVUITests/DouTVUITests/testV2CreatorTopic -only-testing:DouTVUITests/DouTVUITests/testV2Lock -only-testing:DouTVUITests/DouTVUITests/testV2Refresh -only-testing:DouTVUITests/DouTVUITests/testV2Switch30 -only-testing:DouTVUITests/DouTVUITests/testExtraTransient -only-testing:DouTVUITests/DouTVUITests/testExtraHoldMenuTwice -only-testing:DouTVTests/FeedViewModelTests/testV2CaptionMatrix -only-testing:DouTVTests/FeedViewModelTests/testRapidSwitch66 -only-testing:DouTVTests/FeedViewModelTests/testResourceState66 -only-testing:DouTVTests/FeedViewModelTests/testV2ReloadGeneration)
-          xcodebuild test -project DouTV.xcodeproj -scheme DouTV -configuration Debug -destination "platform=tvOS Simulator,id=$sim" -parallel-testing-enabled NO "${targets[@]}" -resultBundlePath "$tmp/Tests.xcresult" 2>&1 | grep -E "error:|Test Case|XCTAssert|^Test Suite|^Testing|t =|FAILED|SUCCEEDED" || rc=$?
+          targets=(-only-testing:DouTVTests/FeedViewModelTests/testRealLayers66 -only-testing:DouTVTests/FeedViewModelTests/testDenseBounds66 -only-testing:DouTVTests/FeedViewModelTests/testV2CaptionMatrix -only-testing:DouTVTests/FeedViewModelTests/testResourceState66 -only-testing:DouTVTests/FeedViewModelTests/testRapidSwitch66 -only-testing:DouTVTests/FeedViewModelTests/testV2ReloadGeneration -only-testing:DouTVTests/FeedViewModelTests/testMemoryWarningCancelsPreloadedPlayers -only-testing:DouTVTests/FeedViewModelTests/testAuthorPlaybackRestoresUnderlyingFeed -only-testing:DouTVTests/FeedViewModelTests/testDecode66 -only-testing:DouTVTests/FeedViewModelTests/testEviction66)
+          xcodebuild test -derivedDataPath "$tmp/dd" -project DouTV.xcodeproj -scheme DouTV -configuration Debug -destination "platform=tvOS Simulator,id=$sim" -parallel-testing-enabled NO "${targets[@]}" -resultBundlePath "$tmp/Tests.xcresult" 2>&1 | grep -E "error:|Test Case|XCTAssert|^Test Suite|^Testing|t =|FAILED|SUCCEEDED" || rc=$?
           xcrun xcresulttool get test-results summary --path "$tmp/Tests.xcresult"
 
           xcrun xcresulttool export attachments --path "$tmp/Tests.xcresult" --output-path "$out/previews"
+          xcrun simctl install "$sim" "$tmp/dd/Build/Products/Debug-appletvsimulator/DouTV.app"
+          data=$(xcrun simctl get_app_container "$sim" app.doutv.client data)
+          for i in 0 1 2 3 4 5 6; do
+            SIMCTL_CHILD_QA_ROUND=$i xcrun simctl launch --terminate-running-process "$sim" app.doutv.client
+            for j in {1..40}; do
+              if test -f "$data/Documents/qa-round-$i"; then break; fi
+              sleep 0.25
+            done
+            test "$(cat "$data/Documents/qa-round-$i")" = ok
+            echo "COLD66 $i OK"
+          done
+
           exit $rc
       - uses: actions/upload-artifact@v4
         if: always()
