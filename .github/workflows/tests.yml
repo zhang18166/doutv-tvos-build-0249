@@ -304,7 +304,7 @@ jobs:
                     config["NSExtensionPointIdentifier"] as? String == "com.apple.tv-top-shelf",
                     config["NSExtensionPrincipalClass"] as? String == "CorgiShelf.ContentProvider",
                     let content = ContentProvider.banner(in: plugin), content.style == .actions, content.items.count == 1,
-                    let card = content.items.first, card.identifier == "doutv.home.corgi.sky.68", card.displayAction != nil, card.playAction != nil else {
+                    let card = content.items.first, card.identifier == "doutv.home.corgi.sky.69", card.displayAction != nil, card.playAction != nil else {
                   preconditionFailure("Top Shelf bundle or item missing")
               }
               let sizes: [(TVTopShelfItem.ImageTraits, Int)] = [(.screenScale1x,1), (.screenScale2x,2)]
@@ -567,6 +567,19 @@ jobs:
                   c.pause()
               }
           }
+          extension FeedViewModelTests {
+              @MainActor func testLive69Main() throws {
+                  func stream(_ s:String)->[String:Any] {
+                      ["hls":"https://example.invalid/"+s, "sdk_params":["VCodec":"h264","vbitrate":1050000] as [String:Any]]
+                  }
+                  let data = ["hd":["main":stream("hd"),"backup":stream("b")],"sd":["main":stream("sd")]]
+                  let streamMap = ["live_core_sdk_data":["pull_data":["stream_data":["data":data]]]]
+                  let room:[String:Any] = ["status":2,"stream_url":streamMap]
+                  let json:[String:Any] = ["status_code":0,"data":["data":[room]]]
+                  let result = try XCTUnwrap(DouyinLiveEnterStreams.parse(try JSONSerialization.data(withJSONObject:json)))
+                  XCTAssertEqual(LiveRoute68.candidates(result.hls).map(\.key),["hd","hd|backup","sd"])
+              }
+          }
 
           """)
           PY
@@ -576,7 +589,7 @@ jobs:
           xcrun simctl boot "$sim"
           xcrun simctl bootstatus "$sim" &
           rc=0
-          targets=(-only-testing:DouTVTests/FeedViewModelTests/testLiveEnterStreamsSelectsHLSURLs -only-testing:DouTVTests/FeedViewModelTests/testLiveRoomOrdersDistinctHLSFallbacks -only-testing:DouTVTests/FeedViewModelTests/testFixtureLiveChatHasMessagesAvailableToTheSidePanel -only-testing:DouTVTests/FeedViewModelTests/testLivePlaybackStartsWithPlayerFocusAndHiddenControls -only-testing:DouTVTests/FeedViewModelTests/testLive68Intent -only-testing:DouTVTests/FeedViewModelTests/testLive68ControllerReset -only-testing:DouTVTests/FeedViewModelTests/testLive68Routes -only-testing:DouTVTests/FeedViewModelTests/testLive68Chat -only-testing:DouTVUITests/DouTVUITests/testLivePlaybackFailureHidesChatActionAndFocusesRetry -only-testing:DouTVUITests/DouTVUITests/testLiveReadyBufferingDoesNotShowInitialLoader -only-testing:DouTVUITests/DouTVUITests/testLive68Settings)
+          targets=(-only-testing:DouTVTests/FeedViewModelTests/testLiveEnterStreamsSelectsHLSURLs -only-testing:DouTVTests/FeedViewModelTests/testLiveRoomOrdersDistinctHLSFallbacks -only-testing:DouTVTests/FeedViewModelTests/testFixtureLiveChatHasMessagesAvailableToTheSidePanel -only-testing:DouTVTests/FeedViewModelTests/testLivePlaybackStartsWithPlayerFocusAndHiddenControls -only-testing:DouTVTests/FeedViewModelTests/testLive68Intent -only-testing:DouTVTests/FeedViewModelTests/testLive68ControllerReset -only-testing:DouTVTests/FeedViewModelTests/testLive69Main -only-testing:DouTVTests/FeedViewModelTests/testLive68Routes -only-testing:DouTVTests/FeedViewModelTests/testLive68Chat -only-testing:DouTVUITests/DouTVUITests/testLivePlaybackFailureHidesChatActionAndFocusesRetry -only-testing:DouTVUITests/DouTVUITests/testLiveReadyBufferingDoesNotShowInitialLoader -only-testing:DouTVUITests/DouTVUITests/testLive68Settings)
           xcodebuild test -derivedDataPath "$tmp/dd" -project DouTV.xcodeproj -scheme DouTV -configuration Debug -destination "platform=tvOS Simulator,id=$sim" -parallel-testing-enabled NO "${targets[@]}" -resultBundlePath "$tmp/Tests.xcresult" 2>&1 | grep -E "error:|Test Case|XCTAssert|Fatal error|uncaught exception|reason:|SIGABRT|Assertion failed|Could not cast|^Test Suite|^Testing|t =|FAILED|SUCCEEDED" || rc=$?
           if [ "$rc" != 0 ]; then
             xcrun xcresulttool export diagnostics --path "$tmp/Tests.xcresult" --output-path "$tmp/diag" || true
