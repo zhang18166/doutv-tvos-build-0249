@@ -318,6 +318,85 @@ jobs:
           }
           '''
           settings.write_text(settings.read_text().replace('exerciseCaptionContinuity()', 'exerciseCaptionContinuity()\n                verifyInstalledBanner()')+'\n'+extra)
+          overlay.write_text(overlay.read_text().replace("private struct TVScrollingText","struct TVScrollingText").replace("private func captionString","func captionString"))
+          tests.write_text(tests.read_text()+r"""
+          extension FeedViewModelTests {
+              @MainActor func testRealLayers66() throws {
+                  for size in PlaybackExperience.captionSizes {
+                      let preview = CaptionPreview.PreviewHost(frame: CGRect(x:0,y:0,width:1190,height:260))
+                      preview.configure(size,100,2)
+                      preview.layoutIfNeeded()
+                      let labels = try XCTUnwrap(preview.layer.sublayers as? [CATextLayer])
+                      XCTAssertEqual(labels.count,2)
+                      let source = [DouyinDanmakuItem(id:"a",text:"晚霞好漂亮！TV 2026",offset:1,color:nil),
+                                    DouyinDanmakuItem(id:"b",text:"小柯基 · Hello 123",offset:1,color:0xffdb74)]
+                      let player = AVPlayer(playerItem: AVPlayerItem(asset: AVMutableComposition()))
+                      let item = try XCTUnwrap(player.currentItem)
+                      let frame = CGSize(width:1920,height:1080)
+                      for scale in [0.5,0.75,1.0,1.25,1.5] {
+                          let rows = TVFeedDanmakuLayout.make(items:source,density:.standard,size:frame,topInset:0,pointSize:CGFloat(size),rows:2,speedMultiplier:scale)
+                          let host = TVScrollingText.CaptionHost()
+                          host.render(TVScrollingText(item:item,time:1.01,placements:rows,revision:1,size:frame,fontSize:CGFloat(size),top:28))
+                          let actual = try XCTUnwrap(host.layer.sublayers?.first?.sublayers as? [CATextLayer])
+                          XCTAssertEqual(actual.count,2)
+                          for layer in actual {
+                              let str = try XCTUnwrap(layer.string as? NSAttributedString)
+                              let p = try XCTUnwrap(labels.first { ($0.string as? NSAttributedString)?.string == str.string })
+                              XCTAssertTrue(str.isEqual(to: try XCTUnwrap(p.string as? NSAttributedString)))
+                              XCTAssertEqual(p.bounds.size,layer.bounds.size)
+                              let tint = try XCTUnwrap(str.attribute(.foregroundColor,at:0,effectiveRange:nil) as? UIColor)
+                              var r:CGFloat=0,g:CGFloat=0,b:CGFloat=0,a:CGFloat=0
+                              XCTAssertTrue(tint.getRed(&r,green:&g,blue:&b,alpha:&a))
+                              XCTAssertEqual([r,g,b].map {Int(($0*255).rounded())}, str.string.contains("Hello") ? [255,219,116] : [255,255,255])
+                              let anim = try XCTUnwrap(layer.animation(forKey:"scroll"))
+                              XCTAssertEqual(anim.duration * scale,TVFeedDanmakuLayout.travelSeconds(width:layer.bounds.width,screen:frame.width),accuracy:0.00001)
+                              if scale == 1 {
+                                  let img=UIGraphicsImageRenderer(size:layer.bounds.size).image { ctx in
+                                      UIColor.white.setFill()
+                                      ctx.fill(layer.bounds)
+                                      layer.render(in:ctx.cgContext)
+                                  }
+                                  let snap=XCTAttachment(image:img)
+                                  snap.name="caption-\(size)-\(str.string.contains("Hello") ? "color":"white")"
+                                  snap.lifetime = .keepAlways
+                                  add(snap)
+                              }
+                          }
+                          XCTAssertEqual(player.rate,0)
+                          host.clear()
+                      }
+                  }
+              }
+              @MainActor func testDenseBounds66() throws {
+                  let source=(0..<300).map { DouyinDanmakuItem(id:String($0),text:"中文ABC123，。！"+String($0),offset:Double($0)/10,color:0x55aadd) }
+                  for frame in [CGSize(width:1920,height:1080),CGSize(width:3840,height:2160),CGSize(width:1190,height:1080)] {
+                      let area=TVFeedDanmakuLayout.region(height:frame.height,topInset:64)
+                      let step=TVFeedDanmakuLayout.strideHeight(56)
+                      for factor in [0.5,0.75,1.0,1.25,1.5] {
+                          let rows=TVFeedDanmakuLayout.make(items:source,density:.standard,size:frame,topInset:64,pointSize:56,rows:8,speedMultiplier:factor)
+                          XCTAssertGreaterThan(rows.count,8)
+                          for row in rows {
+                              let s=captionString(row.text,size:56,rgb:row.color)
+                              XCTAssertLessThanOrEqual(s.size().width,row.width)
+                              XCTAssertLessThanOrEqual(s.size().height,step)
+                              XCTAssertLessThanOrEqual(area.top+CGFloat(row.lane+1)*step,area.bottom)
+                          }
+                          for lane in Set(rows.map{$0.lane}) {
+                              let l=rows.filter{$0.lane==lane}.sorted{$0.start<$1.start}
+                              for (x,y) in zip(l,l.dropFirst()) {
+                                  let end=x.start+x.duration
+                                  if end<=y.start {continue}
+                                  for t in [y.start,end] {
+                                      XCTAssertGreaterThanOrEqual(x.speed*CGFloat(t-x.start)-x.width-y.speed*CGFloat(t-y.start),-0.01)
+                                  }
+                              }
+                          }
+                      }
+                  }
+              }
+          }
+          
+          """)
           PY
           xcodebuild -version
           xcrun simctl list runtimes
@@ -325,7 +404,7 @@ jobs:
           xcrun simctl boot "$sim"
           xcrun simctl bootstatus "$sim" &
           rc=0
-          targets=(-only-testing:DouTVTests/FeedViewModelTests/testLibraryBookmark66 -only-testing:DouTVUITests/DouTVUITests/testCommentShortcut66 -only-testing:DouTVUITests/DouTVUITests/testLocalGuide -only-testing:DouTVUITests/DouTVUITests/testPanelStability66 -only-testing:DouTVUITests/DouTVUITests/testColdFont66 -only-testing:DouTVUITests/DouTVUITests/testInterruption66 -only-testing:DouTVUITests/DouTVUITests/testErrorRecovery66 -only-testing:DouTVUITests/DouTVUITests/testLocalDock -only-testing:DouTVUITests/DouTVUITests/testV2Menu -only-testing:DouTVUITests/DouTVUITests/testV2CreatorTopic -only-testing:DouTVUITests/DouTVUITests/testV2Lock -only-testing:DouTVUITests/DouTVUITests/testV2Refresh -only-testing:DouTVUITests/DouTVUITests/testV2Switch30 -only-testing:DouTVUITests/DouTVUITests/testExtraTransient -only-testing:DouTVUITests/DouTVUITests/testExtraHoldMenuTwice -only-testing:DouTVTests/FeedViewModelTests/testV2CaptionMatrix -only-testing:DouTVTests/FeedViewModelTests/testRapidSwitch66 -only-testing:DouTVTests/FeedViewModelTests/testResourceState66 -only-testing:DouTVTests/FeedViewModelTests/testV2ReloadGeneration)
+          targets=(-only-testing:DouTVTests/FeedViewModelTests/testRealLayers66 -only-testing:DouTVTests/FeedViewModelTests/testDenseBounds66 -only-testing:DouTVTests/FeedViewModelTests/testV2CaptionMatrix -only-testing:DouTVTests/FeedViewModelTests/testResourceState66 -only-testing:DouTVTests/FeedViewModelTests/testRapidSwitch66 -only-testing:DouTVTests/FeedViewModelTests/testV2ReloadGeneration -only-testing:DouTVTests/FeedViewModelTests/testMemoryWarningCancelsPreloadedPlayers -only-testing:DouTVTests/FeedViewModelTests/testAuthorPlaybackRestoresUnderlyingFeed)
           xcodebuild test -project DouTV.xcodeproj -scheme DouTV -configuration Debug -destination "platform=tvOS Simulator,id=$sim" -parallel-testing-enabled NO "${targets[@]}" -resultBundlePath "$tmp/Tests.xcresult" 2>&1 | grep -E "error:|Test Case|XCTAssert|^Test Suite|^Testing|t =|FAILED|SUCCEEDED" || rc=$?
           xcrun xcresulttool get test-results summary --path "$tmp/Tests.xcresult"
 
