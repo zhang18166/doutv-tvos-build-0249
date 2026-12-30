@@ -35,6 +35,7 @@ jobs:
           git apply "$out/tv.patch"
           cp -R "$out/CorgiShelf" .
           python3 "$out/verify.py"
+          swift test --package-path Packages/DouTVCore --filter PlaybackExperienceTests
           echo 'd5dbf5a36c7e81dc1940ac1b646b7fc982016135ccc0d9dace5719ba76888f0e  Corgi.png' | (cd "$out" && shasum -a 256 -c -)
           xcrun swift "$out/Icon.swift" "$out/Corgi.png" "DouTV/Assets.xcassets/App Icon & Top Shelf Image.brandassets"
           sed -i '' '/final class DouTVUITests: XCTestCase {/r '"$out"'/RemoteTests.txt' DouTVUITests/DouTVUITests.swift
@@ -55,10 +56,21 @@ jobs:
           overlay.write_text(overlay.read_text()+'''
           @MainActor
           func exerciseCaptionContinuity() {
+              for pt in PlaybackExperience.captionSizes {
+                  let size = CGFloat(pt)
+                  let sample = captionString("测试 123 ABC，。!", size: size)
+                  let font = sample.attribute(.font, at: 0, effectiveRange: nil) as! UIFont
+                  precondition(font.pointSize == size)
+                  precondition(TVFeedDanmakuLayout.strideHeight(size) > font.lineHeight)
+                  precondition((sample.attribute(.strokeWidth, at: 0, effectiveRange: nil) as! NSNumber).doubleValue < 0)
+                  precondition((sample.attribute(.foregroundColor, at: 0, effectiveRange: nil) as! UIColor).isEqual(UIColor.white))
+                  let colored = captionString("彩色", size: size, rgb: 0xff3366)
+                  precondition(!(colored.attribute(.foregroundColor, at: 0, effectiveRange: nil) as! UIColor).isEqual(UIColor.white))
+              }
               let item = AVPlayerItem(asset: AVMutableComposition())
               let host = TVScrollingText.CaptionHost()
               let rows = (0..<4).map { index in
-                  TVFeedDanmakuPlacement(id: String(index), text: "测试弹幕", lane: index,
+                  TVFeedDanmakuPlacement(id: String(index), text: "测试弹幕", color: nil, lane: index,
                       start: Double(index) * 0.1 + 1, width: 160, speed: 250, duration: 8)
               }
               let size = CGSize(width: 1540, height: 900)
@@ -142,7 +154,7 @@ jobs:
           xcrun simctl boot "$sim"
           xcrun simctl bootstatus "$sim" &
           rc=0
-          xcodebuild test -project DouTV.xcodeproj -scheme DouTV -configuration Debug -destination "platform=tvOS Simulator,id=$sim" -parallel-testing-enabled NO -only-testing:DouTVUITests/DouTVUITests/testLocalGuide -only-testing:DouTVUITests/DouTVUITests/testLocalDock -only-testing:DouTVUITests/DouTVUITests/testLocalDirectSeek -only-testing:DouTVUITests/DouTVUITests/testLocalQR -only-testing:DouTVUITests/DouTVUITests/testLocalSlots -only-testing:DouTVUITests/DouTVUITests/testLocalSpeed -only-testing:DouTVUITests/DouTVUITests/testLocalLike -only-testing:DouTVUITests/DouTVUITests/testVideoSelectFocusesProgressWithoutChangingPlayback -resultBundlePath "$tmp/Tests.xcresult" 2>&1 | grep -E "error:|Test Case|XCTAssert|^Test Suite|^Testing|t =|FAILED|SUCCEEDED" || rc=$?
+          xcodebuild test -project DouTV.xcodeproj -scheme DouTV -configuration Debug -destination "platform=tvOS Simulator,id=$sim" -parallel-testing-enabled NO -only-testing:DouTVUITests/DouTVUITests/testLocalGuide -only-testing:DouTVUITests/DouTVUITests/testLocalDock -only-testing:DouTVUITests/DouTVUITests/testLocalDirectSeek -only-testing:DouTVUITests/DouTVUITests/testLocalQR -only-testing:DouTVUITests/DouTVUITests/testLocalSlots -only-testing:DouTVUITests/DouTVUITests/testLocalSpeed -only-testing:DouTVUITests/DouTVUITests/testLocalLike -only-testing:DouTVUITests/DouTVUITests/testVideoSelectFocusesProgressWithoutChangingPlayback -only-testing:DouTVUITests/DouTVUITests/testV2Menu -only-testing:DouTVUITests/DouTVUITests/testV2Lock -only-testing:DouTVUITests/DouTVUITests/testV2Switch30 -resultBundlePath "$tmp/Tests.xcresult" 2>&1 | grep -E "error:|Test Case|XCTAssert|^Test Suite|^Testing|t =|FAILED|SUCCEEDED" || rc=$?
           xcrun xcresulttool get test-results summary --path "$tmp/Tests.xcresult"
 
           xcrun xcresulttool export attachments --path "$tmp/Tests.xcresult" --output-path "$out/previews"

@@ -1,10 +1,12 @@
 from pathlib import Path
 def src(n):return Path("DouTV/"+n+".swift").read_text()
 feed=src("TVFeedScreen")
-edge=feed.split('private func handlePlaybackSurfaceMove')[1].split('private func queueHorizontalTap')[0]
-assert 'revealPlaybackControls()' in edge.split('case .right:')[1].split('case .left:')[0]
-assert 'seek(by: ShortsRemoteRouter.seekInterval)' in edge
-assert 'openComments()' in edge and '.previous' in edge
+edge=feed.split("private func directJump")[1].split("private func handleActionRailMove")[0]
+assert "revealPlaybackControls()" in edge and "seek(by: forward ? seconds : -seconds)" in edge
+assert "openComments()" in edge and "!forward && dockVisible" in edge
+assert "advanceShort(.previous)" in feed and "advanceShort(.next)" in feed
+assert "seek(" not in feed.split("private func handleDirectionalPressBegan")[1].split("private func handleDirectionalHoldBegan")[0]
+assert "if didHold" in feed.split("private func handleDirectionalPressEnded")[1].split("private func directJump")[0]
 assert 'ShortsRemoteRouter.seekInterval' in feed
 assert 'seekInterval: Double = 15' in Path("Packages/DouTVCore/Sources/DouTVCore/FocusRouter.swift").read_text()
 root=src('TVRootView')
@@ -26,9 +28,9 @@ assert 'newCode = true' in coordinator and 'pollHint' in login
 print("Login timing and phase wiring checked")
 
 assert 'smsRetryAt' in login and 'smsStarted' in coordinator
-assert 'holdThreshold' in src('TVRemoteInputObserver') and '0.65' in src('TVRemoteInputObserver')
+assert 'PlaybackExperience.hold' in src('TVRemoteInputObserver') and 'PlaybackExperience.menuHold' in src('TVRemoteInputObserver')
 assert 'if isCollected' not in feed and 'if isLiked' in feed and 'model.toggleCollect()' in feed
-assert 'seek(by: ShortsRemoteRouter.seekInterval)' in edge
+assert 'let seconds = ShortsRemoteRouter.seekInterval' in edge
 assert 'index == 0 ? 8 : 2' in src('PlaybackController')
 assert 'limit: Int = 1' in src('FeedViewModel')
 for key in ['tv.danmaku.rows','tv.danmaku.size']:
@@ -62,6 +64,8 @@ if sys.platform == 'darwin':
     test='''import Foundation
 struct Item { let id: String }
 final class ClockFixture {
+    var singleLoop = false
+    func toggleSingleLoop() { singleLoop.toggle() }
     var timedTick: TimeInterval?
     var timedBudget: TimeInterval = 0
     var timedMinutes: Int?
@@ -118,7 +122,10 @@ assert 'CaptionPreview(pointSize:' in settings and 'captionString(sample' in ove
 assert 'captionString(row.text' in overlay
 assert 'item.digg_count ?? item.like_count' in src("DouyinScripts")
 assert "readingVideoID" in data and "self.endedWhileReading = id" in data
-assert data.count('commentMemoryKey(item.id) == origin') >= 5
+assert "self.commentMemoryKey(old.id) == origin" in data
+assert "func publish" not in data and "TVCommentComposer" not in panel and not Path("DouTV/TVCommentComposer.swift").exists()
+assert "doutv.comments.author" in panel and "doutv.comments.topic" in panel
+assert "PlaybackExperience.topics" in panel and "mediaKey.cancel()" in feed
 assert "model.setReadingComments(active)" in feed and "let enterReader = dockVisible" in feed
 assert "控制视频" in panel and "控制评论" in panel and ".clipShape(panelShape)" in panel
 assert '长按确认收藏' not in feed and '长按收藏' not in feed

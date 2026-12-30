@@ -25,7 +25,8 @@
         let width = video.frame.width
         let title = app.staticTexts["doutv.title"]
         let oldTitle = title.label
-        press(.left)
+        openPlaybackMenu()
+        press(.select)
         let hint = app.descendants(matching: .any)["doutv.comments.hint"]
         XCTAssertTrue(hint.waitForExistence(timeout: 6))
         XCTAssertTrue(waitUntilFocused(video, timeout: 10))
@@ -196,4 +197,57 @@
         attach("Like")
         XCTAssertTrue(app.buttons["doutv.action.like"].label.contains("取消点赞"))
         XCTAssertFalse(app.descendants(matching: .any)["doutv.progress"].exists)
+    }
+
+    @MainActor
+    private func openPlaybackMenu() {
+        XCUIRemote.shared.press(.playPause, forDuration: 0.95)
+        XCTAssertTrue(waitUntilFocused(app.buttons["doutv.more.comments"], timeout: 6))
+    }
+
+    @MainActor
+    func testV2Menu() {
+        enterVideo()
+        let title = app.staticTexts["doutv.title"].label
+        openPlaybackMenu()
+        attach("V2Menu")
+        for id in ["quality","speed","danmaku","caption-settings","loop","aspect","author","collect","refresh"] {
+            press(.down)
+            XCTAssertTrue(waitUntilFocused(app.buttons["doutv.more."+id], timeout: 4), id)
+        }
+        press(.menu)
+        XCTAssertTrue(waitUntilFocused(app.buttons["doutv.playback"], timeout: 5))
+        XCTAssertEqual(app.staticTexts["doutv.title"].label,title)
+    }
+
+    @MainActor
+    func testV2Lock() {
+        enterVideo()
+        let held = app.descendants(matching: .any)["doutv.speed.held"]
+        for key in [XCUIRemote.Button.select, .menu] {
+            XCUIRemote.shared.press(.right, forDuration: 3.4)
+            XCTAssertTrue(held.waitForExistence(timeout: 3))
+            attach("V2Locked")
+            press(key)
+            pause(0.6)
+            XCTAssertFalse(held.exists)
+            XCTAssertFalse(app.descendants(matching: .any)["doutv.progress"].exists)
+            XCTAssertTrue(waitUntilFocused(app.buttons["doutv.playback"], timeout: 4))
+        }
+    }
+
+    @MainActor
+    func testV2Switch30() {
+        enterVideo()
+        let title = app.staticTexts["doutv.title"]
+        let original = title.label
+        for step in 0..<30 {
+            let previous = title.label
+            XCUIRemote.shared.press(step % 2 == 0 ? .down : .up)
+            let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != %@", previous), object: title)
+            XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 4), .completed)
+            if step == 0 { attach("V2Next") }
+            if step % 2 == 1 { XCTAssertEqual(title.label,original) }
+            XCTAssertEqual(app.state,.runningForeground)
+        }
     }
