@@ -111,8 +111,25 @@ jobs:
               func setRate(_ rate: Float) {
                   testRates.append(rate)
           ''')
+          patch('FeedViewModel', '    func togglePlayback() {', '''    @Published var fixtureToggles = 0
+              @Published var fixtureReloads = 0
+              private var injectedFailure = false
+              var fixtureTelemetry: String? {
+                  guard ProcessInfo.processInfo.environment["DOUTV_MEDIA_TEST"] != nil else { return nil }
+                  let outcome = reloadFailed ? "失败" : "正常"
+                  return "时间" + String(Int(playback.currentTime)) + " 刷新" + String(fixtureReloads) + " 切换" + String(fixtureToggles) + " " + outcome
+              }
+              func togglePlayback() {
+                  fixtureToggles += 1''')
+          patch('FeedViewModel','                    fresh = old','''                    if ProcessInfo.processInfo.environment["DOUTV_MEDIA_TEST"] == "failOnce", !self.injectedFailure {
+                                  self.injectedFailure = true
+                                  throw URLError(.timedOut)
+                              }
+                              fresh = old''')
+          patch('FeedViewModel','self.replaceResource(fresh, urls: urls)', 'self.replaceResource(fresh, urls: urls)\n                self.fixtureReloads += 1')
           patch('TVFeedScreen','model.current?.desc,\n                model.isPlaying ? "播放中" : "已暂停"','''model.current?.desc,
                           model.isPlaying ? "播放中" : "已暂停",
+                          model.fixtureTelemetry,
                           ProcessInfo.processInfo.environment["DOUTV_RATE_TEST"] == "1"
                               ? playback.testRates.suffix(2).map { String(Int($0 * 100)) }.joined(separator: "/") : nil''')
           patch('FeedViewModel','        readingVideoID = reading ? current?.id : nil','''        readingVideoID = reading ? current?.id : nil
@@ -154,7 +171,7 @@ jobs:
           xcrun simctl boot "$sim"
           xcrun simctl bootstatus "$sim" &
           rc=0
-          xcodebuild test -project DouTV.xcodeproj -scheme DouTV -configuration Debug -destination "platform=tvOS Simulator,id=$sim" -parallel-testing-enabled NO -only-testing:DouTVUITests/DouTVUITests/testLocalGuide -only-testing:DouTVUITests/DouTVUITests/testLocalDock -only-testing:DouTVUITests/DouTVUITests/testLocalDirectSeek -only-testing:DouTVUITests/DouTVUITests/testLocalQR -only-testing:DouTVUITests/DouTVUITests/testLocalSlots -only-testing:DouTVUITests/DouTVUITests/testLocalSpeed -only-testing:DouTVUITests/DouTVUITests/testLocalLike -only-testing:DouTVUITests/DouTVUITests/testVideoSelectFocusesProgressWithoutChangingPlayback -only-testing:DouTVUITests/DouTVUITests/testV2Menu -only-testing:DouTVUITests/DouTVUITests/testV2Lock -only-testing:DouTVUITests/DouTVUITests/testV2Switch30 -resultBundlePath "$tmp/Tests.xcresult" 2>&1 | grep -E "error:|Test Case|XCTAssert|^Test Suite|^Testing|t =|FAILED|SUCCEEDED" || rc=$?
+          xcodebuild test -project DouTV.xcodeproj -scheme DouTV -configuration Debug -destination "platform=tvOS Simulator,id=$sim" -parallel-testing-enabled NO -only-testing:DouTVUITests/DouTVUITests/testLocalGuide -only-testing:DouTVUITests/DouTVUITests/testLocalDock -only-testing:DouTVUITests/DouTVUITests/testLocalDirectSeek -only-testing:DouTVUITests/DouTVUITests/testLocalQR -only-testing:DouTVUITests/DouTVUITests/testLocalSlots -only-testing:DouTVUITests/DouTVUITests/testLocalSpeed -only-testing:DouTVUITests/DouTVUITests/testLocalLike -only-testing:DouTVUITests/DouTVUITests/testVideoSelectFocusesProgressWithoutChangingPlayback -only-testing:DouTVUITests/DouTVUITests/testV2Menu -only-testing:DouTVUITests/DouTVUITests/testV2Lock -only-testing:DouTVUITests/DouTVUITests/testV2Switch30 -only-testing:DouTVUITests/DouTVUITests/testV2Refresh -only-testing:DouTVUITests/DouTVUITests/testV2RefreshFailure -resultBundlePath "$tmp/Tests.xcresult" 2>&1 | grep -E "error:|Test Case|XCTAssert|^Test Suite|^Testing|t =|FAILED|SUCCEEDED" || rc=$?
           xcrun xcresulttool get test-results summary --path "$tmp/Tests.xcresult"
 
           xcrun xcresulttool export attachments --path "$tmp/Tests.xcresult" --output-path "$out/previews"

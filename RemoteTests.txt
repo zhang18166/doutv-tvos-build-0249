@@ -206,6 +206,73 @@
     }
 
     @MainActor
+    private func mediaPair() {
+        XCUIRemote.shared.press(.playPause)
+        XCUIRemote.shared.press(.playPause)
+    }
+
+    @MainActor
+    func testV2Refresh() {
+        app.terminate()
+        app.launchEnvironment["DOUTV_MEDIA_TEST"] = "1"
+        app.launch()
+        enterVideo()
+        let video = app.buttons["doutv.playback"]
+        let original = app.staticTexts["doutv.title"].label
+        let remote = XCUIRemote.shared
+        remote.press(.right)
+        pause(0.7)
+        let after = video.value as? String ?? ""
+        XCTAssertTrue(after.contains("时间15"), after)
+        remote.press(.left)
+        pause(0.7)
+        XCTAssertTrue((video.value as? String ?? "").contains("时间0"))
+        remote.press(.right)
+        pause(0.7)
+        remote.press(.playPause)
+        pause(0.65)
+        XCTAssertTrue((video.value as? String ?? "").contains("已暂停"))
+        mediaPair()
+        pause(1.3)
+        let refreshed = video.value as? String ?? ""
+        XCTAssertTrue(refreshed.contains("已暂停"),refreshed)
+        XCTAssertTrue(refreshed.contains("时间15"),refreshed)
+        XCTAssertTrue(refreshed.contains("刷新1 切换1"),refreshed)
+        XCTAssertEqual(app.staticTexts["doutv.title"].label,original)
+        remote.press(.playPause)
+        pause(0.7)
+        mediaPair()
+        pause(1.3)
+        let resumed = video.value as? String ?? ""
+        XCTAssertTrue(resumed.contains("播放中"),resumed)
+        XCTAssertTrue(resumed.contains("刷新2 切换2"),resumed)
+        XCTAssertEqual(app.staticTexts["doutv.title"].label,original)
+        attach("V2Reload")
+    }
+
+    @MainActor
+    func testV2RefreshFailure() {
+        app.terminate()
+        app.launchEnvironment["DOUTV_MEDIA_TEST"] = "failOnce"
+        app.launch()
+        enterVideo()
+        let video = app.buttons["doutv.playback"]
+        let original = app.staticTexts["doutv.title"].label
+        mediaPair()
+        pause(1.3)
+        let failed = video.value as? String ?? ""
+        XCTAssertTrue(failed.contains("失败"),failed)
+        XCTAssertTrue(failed.contains("播放中"),failed)
+        XCTAssertTrue(failed.contains("刷新0 切换0"),failed)
+        mediaPair()
+        pause(1.3)
+        let ok = video.value as? String ?? ""
+        XCTAssertTrue(ok.contains("刷新1 切换0"),ok)
+        XCTAssertFalse(ok.contains("失败"),ok)
+        XCTAssertEqual(app.staticTexts["doutv.title"].label,original)
+    }
+
+    @MainActor
     func testV2Menu() {
         enterVideo()
         let title = app.staticTexts["doutv.title"].label
