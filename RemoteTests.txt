@@ -91,6 +91,21 @@
         attach("RemoteGuide")
         press(.menu)
         XCTAssertTrue(waitUntilFocused(help, timeout: 5))
+        press(.down)
+        let options = ["auto","1080","720","540"]
+        for (ix, n) in options.enumerated() {
+            let option = app.buttons["doutv.settings.quality."+n]
+            XCTAssertTrue(waitUntilFocused(option, timeout: 4))
+            press(.up)
+            XCTAssertTrue(waitUntilFocused(help, timeout: 4))
+            pause(0.45)
+            XCTAssertTrue(help.hasFocus)
+            press(.down)
+            XCTAssertTrue(waitUntilFocused(option, timeout: 4))
+            if ix < options.count - 1 { press(.right) }
+        }
+        press(.up)
+        XCTAssertTrue(waitUntilFocused(help, timeout: 3))
         let track = app.buttons["doutv.autoplay.track"]
         for _ in 0..<5 {
             if track.exists && track.hasFocus { break }
@@ -558,3 +573,110 @@
         XCTAssertTrue(sampleState.contains("刷新1 切换0"),sampleState)
     }
 
+
+    @MainActor
+    func testPanelStability66() {
+        startExtra("default")
+        let title = app.staticTexts["doutv.title"]
+        let item = title.label
+        openPlaybackMenu()
+        for _ in 0..<4 { press(.down); XCTAssertEqual(title.label,item) }
+        press(.select)
+        let preview = app.descendants(matching: .any)["doutv.settings.caption-preview"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 6))
+        press(.right)
+        press(.left)
+        press(.menu)
+        XCTAssertTrue(app.buttons["doutv.more.comments"].waitForExistence(timeout: 5))
+        press(.menu)
+        XCTAssertTrue(waitUntilFocused(app.buttons["doutv.playback"], timeout: 5))
+        XCTAssertEqual(title.label,item)
+        openPlaybackMenu()
+        press(.select)
+        let comments = app.buttons.matching(identifier:"doutv.comment")
+        XCTAssertTrue(app.descendants(matching:.any)["doutv.comments.hint"].waitForExistence(timeout:6))
+        press(.left)
+        XCTAssertTrue(waitUntilFocused(comments.firstMatch, timeout: 6))
+        for key in [XCUIRemote.Button.down,.up] {
+            press(key)
+            XCTAssertEqual(title.label,item)
+        }
+    }
+
+    @MainActor
+    func testColdFont66() {
+        app.terminate()
+        app.launchEnvironment["DOUTV_FONT_MIGRATION_TEST"] = "1"
+        app.launch()
+        for size in [48,32] {
+            enterVideo()
+            openPlaybackMenu()
+            for _ in 0..<4 { press(.down) }
+            press(.select)
+            let preview = app.descendants(matching:.any)["doutv.settings.caption-preview"]
+            XCTAssertTrue(preview.waitForExistence(timeout: 6))
+            XCTAssertTrue(waitUntilFocused(app.buttons["doutv.settings.font.\(size)"],timeout: 5))
+            XCTAssertTrue(preview.label.contains(String(size)))
+            if size == 48 {
+                press(.left)
+                press(.left)
+                press(.select)
+                pause(1.0)
+                XCTAssertTrue(preview.label.contains("32"))
+                app.terminate()
+                app.launchEnvironment.removeValue(forKey:"DOUTV_FONT_MIGRATION_TEST")
+                app.launch()
+            }
+        }
+    }
+
+    @MainActor
+    func testInterruption66() {
+        startExtra("custom")
+        let badge = app.descendants(matching:.any)["doutv.speed.held"]
+        XCUIRemote.shared.press(.right,forDuration:1.5)
+        XCTAssertTrue(badge.waitForExistence(timeout:4))
+        XCUIRemote.shared.press(.home)
+        XCTAssertTrue(app.wait(for:.runningBackground,timeout:5) || app.state == .runningBackgroundSuspended)
+        app.activate()
+        XCTAssertTrue(app.wait(for:.runningForeground,timeout:6))
+        pause(1.5)
+        XCTAssertFalse(badge.exists)
+        XCTAssertFalse(app.buttons["doutv.more.comments"].exists)
+        XCTAssertTrue(waitUntilFocused(app.buttons["doutv.playback"],timeout:5))
+        press(.right)
+        pause(0.7)
+        XCTAssertTrue(sampleState.contains("时间15 "),sampleState)
+    }
+
+    @MainActor
+    func testErrorRecovery66() {
+        app.terminate()
+        app.launchEnvironment["DOUTV_UI_PLAYBACK_ERROR"] = "1"
+        app.launchEnvironment["DOUTV_MEDIA_TEST"] = "extra"
+        app.launch()
+        let retry = app.buttons["doutv.playback.retry"]
+        XCTAssertTrue(waitUntilFocused(retry, timeout: 6))
+        press(.select)
+        XCTAssertTrue(waitUntilFocused(app.buttons["doutv.playback"],timeout:6))
+        press(.right)
+        pause(0.7)
+        XCTAssertTrue(sampleState.contains("时间15 "),sampleState)
+    }
+
+    @MainActor
+    func testCommentShortcut66() {
+        startExtra("default")
+        let title = app.staticTexts["doutv.title"].label
+        press(.select)
+        XCTAssertTrue(waitUntilFocused(app.descendants(matching:.any)["doutv.progress"],timeout:6))
+        press(.down)
+        let hint = app.descendants(matching:.any)["doutv.comments.hint"]
+        XCTAssertTrue(hint.waitForExistence(timeout:8))
+        XCTAssertTrue(waitUntilFocused(app.buttons["doutv.playback"],timeout:6))
+        XCTAssertEqual(app.staticTexts["doutv.title"].label,title)
+        press(.down)
+        pause(1)
+        XCTAssertNotEqual(app.staticTexts["doutv.title"].label,title)
+        XCTAssertTrue(hint.exists)
+    }

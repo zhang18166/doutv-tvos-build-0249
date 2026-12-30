@@ -6,7 +6,8 @@ final class ContentProvider: TVTopShelfContentProvider {
         guard let standard = bundle.url(forResource: "CorgiSkyHD", withExtension: "png"),
               let retina = bundle.url(forResource: "CorgiSkyUHD", withExtension: "png"),
               let home = URL(string: "doutv-corgi://home") else { return nil }
-        let item = TVTopShelfCarouselItem(identifier: "doutv.home.corgi.sky.59")
+        let revision = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "66"
+        let item = TVTopShelfCarouselItem(identifier: "doutv.home.corgi.sky." + revision)
         item.title = "DouTV"
         item.setImageURL(standard, for: .screenScale1x)
         item.setImageURL(retina, for: .screenScale2x)
