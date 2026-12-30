@@ -5612,7 +5612,7 @@ index 1f68dbd..b5b01a6 100644
          }
      }
 diff --git a/DouTV/TVSettingsScreen.swift b/DouTV/TVSettingsScreen.swift
-index 2659185..6d9a999 100644
+index 2659185..65f1880 100644
 --- a/DouTV/TVSettingsScreen.swift
 +++ b/DouTV/TVSettingsScreen.swift
 @@ -1,15 +1,35 @@
@@ -6091,16 +6091,7 @@ index 2659185..6d9a999 100644
                      model.resetPlaybackSettings()
                  }
                  settingsAction(
-@@ -274,6 +671,8 @@ struct TVSettingsScreen: View {
-                     identifier: "doutv.settings.clear-cache"
-                 ) {
-                     model.refreshCacheUsage()
-+                await Task.yield()
-+                if !Task.isCancelled && focused == nil { focused = .remoteHelp }
-                     confirmClearCache = true
-                 }
-             }
-@@ -451,3 +850,243 @@ private struct TVBlockedKeywordsScreen: View {
+@@ -451,3 +848,243 @@ private struct TVBlockedKeywordsScreen: View {
          }
      }
  }
