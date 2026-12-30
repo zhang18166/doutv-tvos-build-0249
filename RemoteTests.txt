@@ -212,6 +212,84 @@
     }
 
     @MainActor
+    func testV2CreatorTopic() {
+        enterVideo()
+        let video = app.buttons["doutv.playback"]
+        let comments = app.buttons.matching(identifier: "doutv.comment")
+        let creator = app.buttons["doutv.comments.author"]
+        let topic = app.buttons.matching(identifier: "doutv.comments.topic").firstMatch
+        openPlaybackMenu()
+        press(.select)
+        XCTAssertTrue(waitUntilFocused(video, timeout: 6))
+        press(.left)
+        XCTAssertTrue(waitUntilFocused(comments.firstMatch, timeout: 8))
+        XCTAssertFalse(topic.exists)
+        press(.up)
+        press(.up)
+        XCTAssertTrue(waitUntilFocused(creator, timeout: 4))
+        XCTAssertTrue(creator.label.contains("城市漫游"),creator.label)
+        press(.select)
+        XCTAssertTrue(app.descendants(matching: .any)["doutv.author.panel"].waitForExistence(timeout: 8))
+        pause(0.6)
+        attach("V2Creator")
+        press(.menu)
+        XCTAssertTrue(waitUntilFocused(creator,timeout: 8))
+        press(.menu)
+        XCTAssertTrue(waitUntilFocused(video, timeout: 6))
+        press(.down)
+        pause(0.7)
+        let current = app.staticTexts["doutv.title"].label
+        openPlaybackMenu()
+        press(.select)
+        XCTAssertTrue(waitUntilFocused(video,timeout: 6))
+        press(.left)
+        XCTAssertTrue(waitUntilFocused(comments.firstMatch,timeout: 8))
+        XCTAssertTrue(topic.waitForExistence(timeout: 5))
+        press(.up)
+        press(.up)
+        XCTAssertTrue(waitUntilFocused(topic, timeout: 5))
+        XCTAssertTrue(topic.label.contains("海岸线"),topic.label)
+        attach("V2Topic")
+        press(.select)
+        let work = app.buttons.matching(identifier: "doutv.topic.work").firstMatch
+        XCTAssertTrue(work.waitForExistence(timeout: 8))
+        attach("V2Results")
+        press(.menu)
+        XCTAssertTrue(waitUntilFocused(topic,timeout: 7))
+        press(.menu)
+        XCTAssertTrue(waitUntilFocused(video,timeout: 6))
+        XCTAssertEqual(app.staticTexts["doutv.title"].label,current)
+    }
+
+    @MainActor
+    func testV2CaptionControls() {
+        enterVideo()
+        openPlaybackMenu()
+        for _ in 0..<4 { press(.down) }
+        XCTAssertTrue(waitUntilFocused(app.buttons["doutv.more.caption-settings"],timeout: 4))
+        press(.select)
+        let preview = app.descendants(matching: .any)["doutv.settings.caption-preview"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 6))
+        pause(0.6)
+        let sizes = [24,32,40,48,56]
+        let original = sizes.firstIndex { app.buttons["doutv.settings.font.\($0)"].hasFocus }
+        guard let original else { XCTFail("Missing selected size focus"); return }
+        for _ in 0..<original { press(.left) }
+        for (index, value) in sizes.enumerated() {
+            if index > 0 { press(.right) }
+            XCTAssertTrue(waitUntilFocused(app.buttons["doutv.settings.font.\(value)"],timeout: 4))
+            press(.select)
+            pause(0.35)
+            XCTAssertTrue(preview.label.contains(String(value)),preview.label)
+            attach("V2Caption\(value)")
+        }
+        for _ in original..<4 { press(.left) }
+        press(.select)
+        press(.menu)
+        XCTAssertTrue(app.buttons["doutv.more.comments"].waitForExistence(timeout: 6))
+    }
+
+    @MainActor
     func testV2Refresh() {
         app.terminate()
         app.launchEnvironment["DOUTV_MEDIA_TEST"] = "1"

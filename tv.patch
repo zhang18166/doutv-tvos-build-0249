@@ -2150,7 +2150,7 @@ index afeda66..0000000
 -    }
 -}
 diff --git a/DouTV/TVCommentsPanel.swift b/DouTV/TVCommentsPanel.swift
-index 6ad9285..2d6b30d 100644
+index 6ad9285..521efce 100644
 --- a/DouTV/TVCommentsPanel.swift
 +++ b/DouTV/TVCommentsPanel.swift
 @@ -3,13 +3,19 @@ import SwiftUI
@@ -2517,7 +2517,7 @@ index 6ad9285..2d6b30d 100644
      }
  
      private var headerSubtitle: String {
-@@ -228,80 +369,59 @@ struct TVCommentsPanel: View {
+@@ -228,80 +369,60 @@ struct TVCommentsPanel: View {
      }
  
      @ViewBuilder
@@ -2592,6 +2592,7 @@ index 6ad9285..2d6b30d 100644
 -                    .accessibilityIdentifier("doutv.comments.reaction")
 +                .buttonStyle(TVPanelWideButtonStyle())
 +                .focused($focused, equals: .creator)
++                .accessibilityLabel((author.name.isEmpty ? "作者" : author.name) + "，进入主页")
 +                .accessibilityIdentifier("doutv.comments.author")
 +                if !tags.isEmpty {
 +                    ScrollView(.horizontal) {
@@ -2646,13 +2647,13 @@ index 6ad9285..2d6b30d 100644
      private func replyThreadDetail(_ thread: CommentItem) -> some View {
          VStack(spacing: 0) {
              ScrollView {
-@@ -349,13 +469,14 @@ struct TVCommentsPanel: View {
+@@ -349,13 +470,14 @@ struct TVCommentsPanel: View {
                          ForEach(replyThreadItems) { reply in
                              VStack(alignment: .leading, spacing: 0) {
                                  Button {
 -                                    replyTarget = reply
 -                                    showComposer = true
-+                                focused = .like(reply.id)
++                                    focused = .like(reply.id)
                                  } label: {
                                      commentRow(reply)
                                  }
@@ -2663,7 +2664,16 @@ index 6ad9285..2d6b30d 100644
                                  .onAppear {
                                      if reply.id == replyThreadItems.last?.id,
                                         replyThreadHasMore,
-@@ -392,43 +513,19 @@ struct TVCommentsPanel: View {
+@@ -364,7 +486,7 @@ struct TVCommentsPanel: View {
+                                     }
+                                 }
+                                 .accessibilityLabel(
+-                                    "\(reply.name)的回复：\(reply.text)。选择以回复"
++                                    "\(reply.name)的回复：\(reply.text)。确认查看操作，返回收起回复"
+                                 )
+                                 .accessibilityIdentifier("doutv.comment.reply")
+ 
+@@ -392,43 +514,19 @@ struct TVCommentsPanel: View {
  
              Divider().overlay(Color.white.opacity(0.12))
  
@@ -2714,7 +2724,7 @@ index 6ad9285..2d6b30d 100644
      @ViewBuilder
      private var content: some View {
          if selectedTab == .comments {
-@@ -460,6 +557,10 @@ struct TVCommentsPanel: View {
+@@ -460,6 +558,10 @@ struct TVCommentsPanel: View {
                  .buttonStyle(TVPanelWideButtonStyle())
                  .focused($focused, equals: .commentsRetry)
                  .accessibilityIdentifier("doutv.comments.retry")
@@ -2725,7 +2735,7 @@ index 6ad9285..2d6b30d 100644
              }
              .frame(maxWidth: .infinity, maxHeight: .infinity)
          } else if model.comments.isEmpty {
-@@ -477,7 +578,7 @@ struct TVCommentsPanel: View {
+@@ -477,7 +579,7 @@ struct TVCommentsPanel: View {
                      ForEach(model.comments) { comment in
                          commentEntry(comment)
                              .onAppear {
@@ -2734,7 +2744,7 @@ index 6ad9285..2d6b30d 100644
                                     model.commentHasMore,
                                     !model.commentsLoading {
                                      Task {
-@@ -610,21 +711,31 @@ struct TVCommentsPanel: View {
+@@ -610,21 +712,31 @@ struct TVCommentsPanel: View {
          let displayed = model.displayedComment(comment)
          return VStack(alignment: .leading, spacing: 0) {
              Button {
@@ -2771,7 +2781,7 @@ index 6ad9285..2d6b30d 100644
                      .foregroundStyle(.white.opacity(0.9))
                      .padding(.horizontal, TVDesign.panelContentInset)
                      .padding(.vertical, 12)
-@@ -633,25 +744,6 @@ struct TVCommentsPanel: View {
+@@ -633,25 +745,6 @@ struct TVCommentsPanel: View {
                      .accessibilityIdentifier("doutv.comment.translation")
              }
  
@@ -2797,7 +2807,7 @@ index 6ad9285..2d6b30d 100644
              commentActions(comment)
          }
      }
-@@ -784,7 +876,7 @@ struct TVCommentsPanel: View {
+@@ -784,7 +877,7 @@ struct TVCommentsPanel: View {
                      .foregroundStyle(TVDesign.secondaryText)
                  }
                  Text(comment.text)
@@ -2806,7 +2816,7 @@ index 6ad9285..2d6b30d 100644
                      .foregroundStyle(.white)
                      .multilineTextAlignment(.leading)
                      .fixedSize(horizontal: false, vertical: true)
-@@ -823,6 +915,8 @@ struct TVCommentsPanel: View {
+@@ -823,6 +916,8 @@ struct TVCommentsPanel: View {
      }
  
      private func openReplyThread(_ comment: CommentItem) {
@@ -2815,7 +2825,7 @@ index 6ad9285..2d6b30d 100644
          replyThread = comment
          replyThreadItems = []
          replyThreadCursor = 0
-@@ -833,6 +927,8 @@ struct TVCommentsPanel: View {
+@@ -833,6 +928,8 @@ struct TVCommentsPanel: View {
  
      private func closeReplyThread() {
          guard let thread = replyThread else { return }
@@ -2824,7 +2834,7 @@ index 6ad9285..2d6b30d 100644
          withAnimation(.easeInOut(duration: 0.18)) {
              replyThread = nil
              replyThreadItems = []
-@@ -840,12 +936,13 @@ struct TVCommentsPanel: View {
+@@ -840,12 +937,13 @@ struct TVCommentsPanel: View {
          }
          Task { @MainActor in
              try? await Task.sleep(for: .milliseconds(140))
@@ -2840,7 +2850,7 @@ index 6ad9285..2d6b30d 100644
          if replyThread != nil {
              closeReplyThread()
          } else {
-@@ -864,13 +961,14 @@ struct TVCommentsPanel: View {
+@@ -864,13 +962,14 @@ struct TVCommentsPanel: View {
              replyThreadError = nil
          }
          replyThreadLoading = true
@@ -2857,7 +2867,7 @@ index 6ad9285..2d6b30d 100644
              var seen = Set(replyThreadItems.map(\.id))
              replyThreadItems.append(
                  contentsOf: page.items.filter { seen.insert($0.id).inserted }
-@@ -882,7 +980,7 @@ struct TVCommentsPanel: View {
+@@ -882,7 +981,7 @@ struct TVCommentsPanel: View {
                  await focusFirstReply()
              }
          } catch {
@@ -2866,7 +2876,7 @@ index 6ad9285..2d6b30d 100644
              replyThreadError = error.localizedDescription
              if reset {
                  await focusReplyError()
-@@ -892,18 +990,21 @@ struct TVCommentsPanel: View {
+@@ -892,18 +991,21 @@ struct TVCommentsPanel: View {
  
      private func focusFirstReply() async {
          try? await Task.sleep(for: .milliseconds(160))
@@ -2890,7 +2900,7 @@ index 6ad9285..2d6b30d 100644
          focused = .replyRetry
          resetFocus(in: panelFocusScope)
      }
-@@ -920,90 +1021,6 @@ struct TVCommentsPanel: View {
+@@ -920,90 +1022,6 @@ struct TVCommentsPanel: View {
      }
  }
  
@@ -5522,7 +5532,7 @@ index 1f68dbd..b5b01a6 100644
          }
      }
 diff --git a/DouTV/TVSettingsScreen.swift b/DouTV/TVSettingsScreen.swift
-index 2659185..1bfacba 100644
+index 2659185..499da5e 100644
 --- a/DouTV/TVSettingsScreen.swift
 +++ b/DouTV/TVSettingsScreen.swift
 @@ -1,15 +1,34 @@
@@ -5595,10 +5605,11 @@ index 2659185..1bfacba 100644
          .onExitCommand {
              onShowNavigation()
          }
-@@ -64,6 +93,17 @@ struct TVSettingsScreen: View {
+@@ -64,7 +93,23 @@ struct TVSettingsScreen: View {
              Text("会清除网络图片和视频响应缓存，不会退出登录或删除账号数据。")
          }
          .task {
+-            model.refreshCacheUsage()
 +            #if DEBUG
 +            if ProcessInfo.processInfo.environment["DOUTV_VALIDATE_SHELF"] == "1" {
 +                for (name, width) in [("DouShelf55", 1920), ("DouShelf55Wide", 2320)] {
@@ -5610,10 +5621,16 @@ index 2659185..1bfacba 100644
 +                }
 +            }
 +            #endif
-             model.refreshCacheUsage()
++            if captionOnly {
++                await Task.yield()
++                if !Task.isCancelled { focused = .font(selectedSize) }
++            } else {
++                model.refreshCacheUsage()
++            }
          }
      }
-@@ -78,6 +118,158 @@ struct TVSettingsScreen: View {
+ 
+@@ -78,6 +123,158 @@ struct TVSettingsScreen: View {
                      .foregroundStyle(TVDesign.secondaryText)
              }
              Spacer()
@@ -5772,7 +5789,7 @@ index 2659185..1bfacba 100644
          }
      }
  
-@@ -238,6 +430,185 @@ struct TVSettingsScreen: View {
+@@ -238,6 +435,185 @@ struct TVSettingsScreen: View {
          }
      }
  
@@ -5958,7 +5975,7 @@ index 2659185..1bfacba 100644
      private var dataSection: some View {
          TVSettingsSection(
              title: "数据",
-@@ -261,6 +632,9 @@ struct TVSettingsScreen: View {
+@@ -261,6 +637,9 @@ struct TVSettingsScreen: View {
                      focus: .resetPlayback,
                      identifier: "doutv.settings.reset-playback"
                  ) {
@@ -5968,7 +5985,7 @@ index 2659185..1bfacba 100644
                      model.resetPlaybackSettings()
                  }
                  settingsAction(
-@@ -451,3 +825,243 @@ private struct TVBlockedKeywordsScreen: View {
+@@ -451,3 +830,243 @@ private struct TVBlockedKeywordsScreen: View {
          }
      }
  }

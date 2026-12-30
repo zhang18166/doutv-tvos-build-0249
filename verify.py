@@ -125,6 +125,7 @@ assert "readingVideoID" in data and "self.endedWhileReading = id" in data
 assert "self.commentMemoryKey(old.id) == origin" in data
 assert "func publish" not in data and "TVCommentComposer" not in panel and not Path("DouTV/TVCommentComposer.swift").exists()
 assert "doutv.comments.author" in panel and "doutv.comments.topic" in panel
+assert not any(x in panel for x in ["选择以回复","发表评论","发送弹幕","回复评论","TextEditor(","TextField("])
 assert "PlaybackExperience.topics" in panel and "mediaKey.cancel()" in feed
 assert "model.setReadingComments(active)" in feed and "let enterReader = dockVisible" in feed
 assert "控制视频" in panel and "控制评论" in panel and ".clipShape(panelShape)" in panel
