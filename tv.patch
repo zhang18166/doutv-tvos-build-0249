@@ -2150,7 +2150,7 @@ index afeda66..0000000
 -    }
 -}
 diff --git a/DouTV/TVCommentsPanel.swift b/DouTV/TVCommentsPanel.swift
-index 6ad9285..521efce 100644
+index 6ad9285..b3f28bf 100644
 --- a/DouTV/TVCommentsPanel.swift
 +++ b/DouTV/TVCommentsPanel.swift
 @@ -3,13 +3,19 @@ import SwiftUI
@@ -2191,7 +2191,7 @@ index 6ad9285..521efce 100644
          case comment(String)
          case like(String)
          case delete(String)
-@@ -44,51 +48,178 @@ struct TVCommentsPanel: View {
+@@ -44,51 +48,194 @@ struct TVCommentsPanel: View {
          var id: String { rawValue }
      }
  
@@ -2204,13 +2204,22 @@ index 6ad9285..521efce 100644
      var body: some View {
 +        ScrollViewReader { proxy in
 +            panelContent
++                .task(id: model.current?.id) {
++                    guard !Task.isCancelled, let id = model.current?.id else { return }
++                    if reading && savedTarget == nil { focused = .video }
++                    await model.loadComments()
++                    guard !Task.isCancelled, model.current?.id == id, reading else { return }
++                    let returning = savedTarget != nil
++                    await restoreReader(proxy)
++                    if !returning && model.comments.isEmpty && model.commentLoadError != nil { focused = .commentsRetry }
++                }
 +                .task(id: moveSerial) {
 +                    guard reading, let target = targetRow else { return }
 +                    await Task.yield()
 +                    guard !Task.isCancelled else { return }
 +                    proxy.scrollTo(target, anchor: .center)
 +                    try? await Task.sleep(for: .milliseconds(85))
-+                guard !Task.isCancelled, reading, targetRow == target else { return }
++                    guard !Task.isCancelled, reading, targetRow == target else { return }
 +                    focused = target
 +                    targetRow = nil
 +                }
@@ -2225,26 +2234,40 @@ index 6ad9285..521efce 100644
 +    }
 +
 +    private func focusFirstComment() {
-+        guard reading, waitingForFirst, selectedTab == .comments, replyThread == nil,
++        guard reading, savedTarget == nil, waitingForFirst, selectedTab == .comments, replyThread == nil,
 +              let first = model.comments.first else { return }
 +        waitingForFirst = false
 +        readRow(.comment(first.id))
 +    }
-+    private func restoreReader() {
++    // Restore the list offset separately. Only one element should request focus.
++    private func restoreReader(_ proxy: ScrollViewProxy) async {
 +        if let id = savedCommentID, model.comments.contains(where: { $0.id == id }) {
 +            waitingForFirst = false
-+            readRow(.comment(id))
++            lastReadID = id
++            if savedTarget == nil { readRow(.comment(id)); return }
++            proxy.scrollTo(CommentFocus.comment(id), anchor: .center)
 +        }
-+        if let target = savedTarget {
-+            let key: CommentFocus = target.isEmpty ? .creator : .topic(target)
-+            savedTarget = nil
-+            waitingForFirst = false
-+            Task { @MainActor in
-+                try? await Task.sleep(for: .milliseconds(190))
-+                guard reading else { return }
-+                focused = key
-+            }
-+        } else { focusFirstComment() }
++        guard let target = savedTarget, let item = model.current else {
++            focusFirstComment()
++            return
++        }
++        waitingForFirst = false
++        moveSerial &+= 1
++        targetRow = nil
++        let tags = PlaybackExperience.topics(api: item.hashtags, description: item.desc)
++        let key: CommentFocus = tags.contains(target) ? .topic(target) : .creator
++        proxy.scrollTo(key, anchor: .center)
++        await Task.yield()
++        guard !Task.isCancelled, reading, model.current?.id == item.id else { return }
++        resetFocus(in: panelFocusScope)
++        focused = key
++        for _ in 0..<6 {
++            try? await Task.sleep(for: .milliseconds(100))
++            guard !Task.isCancelled, reading, savedTarget == target, model.current?.id == item.id else { return }
++            if focused == key { break }
++            focused = key
++        }
++        savedTarget = nil
 +    }
 +
 +    private func moveReader(_ direction: MoveCommandDirection, item: CommentItem, inThread: Bool) {
@@ -2329,30 +2352,24 @@ index 6ad9285..521efce 100644
 -        .onExitCommand(perform: handleExit)
 -        .defaultFocus($focused, .compose)
 -        .task {
-+        .onExitCommand(perform: reading ? handleExit : nil)
-+        .task(id: model.current?.id) {
-+            guard !Task.isCancelled, let id = model.current?.id else { return }
-+            if reading { focused = .video }
-             await model.loadComments()
+-            await model.loadComments()
 -            try? await Task.sleep(for: .milliseconds(160))
 -            if focused == nil {
 -                focused = .compose
 -                resetFocus(in: panelFocusScope)
 -            }
-+            guard !Task.isCancelled, model.current?.id == id, reading else { return }
-+            restoreReader()
-+            if model.comments.isEmpty && model.commentLoadError != nil { focused = .commentsRetry }
++        .onExitCommand(perform: reading ? handleExit : nil)
++        .onChange(of: focused) { _, row in
++            if case .comment(let id) = row { savedCommentID = id }
          }
 -        .onAppear {
 -            focused = .compose
 -            resetFocus(in: panelFocusScope)
-+        .onChange(of: focused) { _, row in
-+            if case .comment(let id) = row { savedCommentID = id }
-         }
 +        .onChange(of: reading) { _, active in
 +            moveSerial &+= 1
 +            targetRow = nil
 +            guard active else { focused = nil; return }
++            guard savedTarget == nil else { return }
 +            selectedTab = .comments
 +            if let lastReadID, model.comments.contains(where: { $0.id == lastReadID }) {
 +                readRow(.comment(lastReadID))
@@ -2361,7 +2378,7 @@ index 6ad9285..521efce 100644
 +                waitingForFirst = true
 +                focusFirstComment()
 +            }
-+        }
+         }
 +        .onChange(of: model.comments.first?.id) { _, _ in focusFirstComment() }
          .onChange(of: selectedTab) { _, tab in
              if tab == .danmaku {
@@ -2370,7 +2387,7 @@ index 6ad9285..521efce 100644
          }
          .onChange(of: model.commentLoadError) { _, error in
 -            guard error != nil, selectedTab == .comments else { return }
-+            guard reading, error != nil, selectedTab == .comments else { return }
++            guard reading, savedTarget == nil, error != nil, selectedTab == .comments else { return }
              Task { @MainActor in
                  try? await Task.sleep(for: .milliseconds(120))
 -                guard model.commentLoadError != nil else { return }
@@ -2386,7 +2403,7 @@ index 6ad9285..521efce 100644
          .alert(
              "删除这条评论？",
              isPresented: Binding(
-@@ -121,68 +252,78 @@ struct TVCommentsPanel: View {
+@@ -121,68 +268,78 @@ struct TVCommentsPanel: View {
          } message: {
              Text("删除后无法恢复。")
          }
@@ -2517,7 +2534,7 @@ index 6ad9285..521efce 100644
      }
  
      private var headerSubtitle: String {
-@@ -228,80 +369,60 @@ struct TVCommentsPanel: View {
+@@ -228,80 +385,64 @@ struct TVCommentsPanel: View {
      }
  
      @ViewBuilder
@@ -2592,6 +2609,8 @@ index 6ad9285..521efce 100644
 -                    .accessibilityIdentifier("doutv.comments.reaction")
 +                .buttonStyle(TVPanelWideButtonStyle())
 +                .focused($focused, equals: .creator)
++                .id(CommentFocus.creator)
++                .prefersDefaultFocus(savedTarget == "", in: panelFocusScope)
 +                .accessibilityLabel((author.name.isEmpty ? "作者" : author.name) + "，进入主页")
 +                .accessibilityIdentifier("doutv.comments.author")
 +                if !tags.isEmpty {
@@ -2608,6 +2627,8 @@ index 6ad9285..521efce 100644
 +                                }
 +                                .buttonStyle(TVFocusedButtonStyle(shape: AnyShape(Capsule())))
 +                                .focused($focused, equals: .topic(tag))
++                                .id(CommentFocus.topic(tag))
++                                .prefersDefaultFocus(savedTarget == tag, in: panelFocusScope)
 +                                .accessibilityLabel("搜索话题 " + tag)
 +                                .accessibilityIdentifier("doutv.comments.topic")
 +                            }
@@ -2619,7 +2640,7 @@ index 6ad9285..521efce 100644
          }
 -        .padding(.horizontal, TVDesign.panelContentInset)
 -        .padding(.vertical, 18)
-     }
+-    }
 -
 -    private var danmakuComposer: some View {
 -        Button {
@@ -2642,12 +2663,12 @@ index 6ad9285..521efce 100644
 -        .accessibilityIdentifier("doutv.danmaku.compose")
 -        .padding(.horizontal, TVDesign.panelContentInset)
 -        .padding(.vertical, 18)
--    }
+     }
 -
      private func replyThreadDetail(_ thread: CommentItem) -> some View {
          VStack(spacing: 0) {
              ScrollView {
-@@ -349,13 +470,14 @@ struct TVCommentsPanel: View {
+@@ -349,13 +490,14 @@ struct TVCommentsPanel: View {
                          ForEach(replyThreadItems) { reply in
                              VStack(alignment: .leading, spacing: 0) {
                                  Button {
@@ -2664,7 +2685,7 @@ index 6ad9285..521efce 100644
                                  .onAppear {
                                      if reply.id == replyThreadItems.last?.id,
                                         replyThreadHasMore,
-@@ -364,7 +486,7 @@ struct TVCommentsPanel: View {
+@@ -364,7 +506,7 @@ struct TVCommentsPanel: View {
                                      }
                                  }
                                  .accessibilityLabel(
@@ -2673,7 +2694,7 @@ index 6ad9285..521efce 100644
                                  )
                                  .accessibilityIdentifier("doutv.comment.reply")
  
-@@ -392,43 +514,19 @@ struct TVCommentsPanel: View {
+@@ -392,43 +534,19 @@ struct TVCommentsPanel: View {
  
              Divider().overlay(Color.white.opacity(0.12))
  
@@ -2724,7 +2745,7 @@ index 6ad9285..521efce 100644
      @ViewBuilder
      private var content: some View {
          if selectedTab == .comments {
-@@ -460,6 +558,10 @@ struct TVCommentsPanel: View {
+@@ -460,6 +578,10 @@ struct TVCommentsPanel: View {
                  .buttonStyle(TVPanelWideButtonStyle())
                  .focused($focused, equals: .commentsRetry)
                  .accessibilityIdentifier("doutv.comments.retry")
@@ -2735,7 +2756,7 @@ index 6ad9285..521efce 100644
              }
              .frame(maxWidth: .infinity, maxHeight: .infinity)
          } else if model.comments.isEmpty {
-@@ -477,7 +579,7 @@ struct TVCommentsPanel: View {
+@@ -477,7 +599,7 @@ struct TVCommentsPanel: View {
                      ForEach(model.comments) { comment in
                          commentEntry(comment)
                              .onAppear {
@@ -2744,7 +2765,7 @@ index 6ad9285..521efce 100644
                                     model.commentHasMore,
                                     !model.commentsLoading {
                                      Task {
-@@ -610,21 +712,31 @@ struct TVCommentsPanel: View {
+@@ -610,21 +732,31 @@ struct TVCommentsPanel: View {
          let displayed = model.displayedComment(comment)
          return VStack(alignment: .leading, spacing: 0) {
              Button {
@@ -2781,7 +2802,7 @@ index 6ad9285..521efce 100644
                      .foregroundStyle(.white.opacity(0.9))
                      .padding(.horizontal, TVDesign.panelContentInset)
                      .padding(.vertical, 12)
-@@ -633,25 +745,6 @@ struct TVCommentsPanel: View {
+@@ -633,25 +765,6 @@ struct TVCommentsPanel: View {
                      .accessibilityIdentifier("doutv.comment.translation")
              }
  
@@ -2807,7 +2828,7 @@ index 6ad9285..521efce 100644
              commentActions(comment)
          }
      }
-@@ -784,7 +877,7 @@ struct TVCommentsPanel: View {
+@@ -784,7 +897,7 @@ struct TVCommentsPanel: View {
                      .foregroundStyle(TVDesign.secondaryText)
                  }
                  Text(comment.text)
@@ -2816,7 +2837,7 @@ index 6ad9285..521efce 100644
                      .foregroundStyle(.white)
                      .multilineTextAlignment(.leading)
                      .fixedSize(horizontal: false, vertical: true)
-@@ -823,6 +916,8 @@ struct TVCommentsPanel: View {
+@@ -823,6 +936,8 @@ struct TVCommentsPanel: View {
      }
  
      private func openReplyThread(_ comment: CommentItem) {
@@ -2825,7 +2846,7 @@ index 6ad9285..521efce 100644
          replyThread = comment
          replyThreadItems = []
          replyThreadCursor = 0
-@@ -833,6 +928,8 @@ struct TVCommentsPanel: View {
+@@ -833,6 +948,8 @@ struct TVCommentsPanel: View {
  
      private func closeReplyThread() {
          guard let thread = replyThread else { return }
@@ -2834,7 +2855,7 @@ index 6ad9285..521efce 100644
          withAnimation(.easeInOut(duration: 0.18)) {
              replyThread = nil
              replyThreadItems = []
-@@ -840,12 +937,13 @@ struct TVCommentsPanel: View {
+@@ -840,12 +957,13 @@ struct TVCommentsPanel: View {
          }
          Task { @MainActor in
              try? await Task.sleep(for: .milliseconds(140))
@@ -2850,7 +2871,7 @@ index 6ad9285..521efce 100644
          if replyThread != nil {
              closeReplyThread()
          } else {
-@@ -864,13 +962,14 @@ struct TVCommentsPanel: View {
+@@ -864,13 +982,14 @@ struct TVCommentsPanel: View {
              replyThreadError = nil
          }
          replyThreadLoading = true
@@ -2867,7 +2888,7 @@ index 6ad9285..521efce 100644
              var seen = Set(replyThreadItems.map(\.id))
              replyThreadItems.append(
                  contentsOf: page.items.filter { seen.insert($0.id).inserted }
-@@ -882,7 +981,7 @@ struct TVCommentsPanel: View {
+@@ -882,7 +1001,7 @@ struct TVCommentsPanel: View {
                  await focusFirstReply()
              }
          } catch {
@@ -2876,7 +2897,7 @@ index 6ad9285..521efce 100644
              replyThreadError = error.localizedDescription
              if reset {
                  await focusReplyError()
-@@ -892,18 +991,21 @@ struct TVCommentsPanel: View {
+@@ -892,18 +1011,21 @@ struct TVCommentsPanel: View {
  
      private func focusFirstReply() async {
          try? await Task.sleep(for: .milliseconds(160))
@@ -2900,7 +2921,7 @@ index 6ad9285..521efce 100644
          focused = .replyRetry
          resetFocus(in: panelFocusScope)
      }
-@@ -920,90 +1022,6 @@ struct TVCommentsPanel: View {
+@@ -920,90 +1042,6 @@ struct TVCommentsPanel: View {
      }
  }
  
@@ -3485,7 +3506,7 @@ index bde9c18..8a8073e 100644
      }
  }
 diff --git a/DouTV/TVFeedScreen.swift b/DouTV/TVFeedScreen.swift
-index 304fc5c..ab58739 100644
+index 304fc5c..35c5bb3 100644
 --- a/DouTV/TVFeedScreen.swift
 +++ b/DouTV/TVFeedScreen.swift
 @@ -49,6 +49,42 @@ struct TVFeedScreen: View {
@@ -4092,7 +4113,7 @@ index 304fc5c..ab58739 100644
              VStack(spacing: 12) {
                  Image(systemName: playbackFeedback.symbol)
                      .font(.system(size: 46, weight: .semibold))
-@@ -1438,15 +1650,61 @@ struct TVFeedScreen: View {
+@@ -1438,15 +1650,63 @@ struct TVFeedScreen: View {
          model.current.map { model.collected.contains($0.id) } ?? false
      }
  
@@ -4121,7 +4142,9 @@ index 304fc5c..ab58739 100644
 +    }
 +
 +    private func closeTopic() {
++        guard let selected = topic else { return }
 +        blockNavigationReopen()
++        savedCommentTarget = selected
 +        topic = nil
 +        resumeOrigin()
 +    }
@@ -4160,7 +4183,7 @@ index 304fc5c..ab58739 100644
      }
  
      private func restorePlaybackFocus() {
-@@ -1471,7 +1729,7 @@ struct TVFeedScreen: View {
+@@ -1471,7 +1731,7 @@ struct TVFeedScreen: View {
              try? await Task.sleep(for: .milliseconds(180))
              guard
                  generation == feedFocusRequestGeneration,
@@ -4169,7 +4192,7 @@ index 304fc5c..ab58739 100644
                  !showLogin,
                  !navigationVisible,
                  model.playback.playbackError == nil
-@@ -1482,6 +1740,7 @@ struct TVFeedScreen: View {
+@@ -1482,6 +1742,7 @@ struct TVFeedScreen: View {
                  return
              }
              if model.isFeedContentVisible {
@@ -4177,7 +4200,7 @@ index 304fc5c..ab58739 100644
                  focused = preferProgressWhenVisible && model.progressVisible
                      ? .progress
                      : .playback
-@@ -1521,7 +1780,7 @@ struct TVFeedScreen: View {
+@@ -1521,7 +1782,7 @@ struct TVFeedScreen: View {
      private func handlePlaybackErrorChange(_ error: String?) {
          guard error != nil else {
              playbackRecoveryFocused = nil
@@ -4186,7 +4209,7 @@ index 304fc5c..ab58739 100644
                  requestFeedFocus()
              }
              return
-@@ -1536,7 +1795,7 @@ struct TVFeedScreen: View {
+@@ -1536,7 +1797,7 @@ struct TVFeedScreen: View {
      private func requestPlaybackRecoveryFocus() {
          guard
              model.playback.playbackError != nil,
@@ -4195,7 +4218,7 @@ index 304fc5c..ab58739 100644
              !showLogin,
              !navigationVisible
          else {
-@@ -1546,7 +1805,7 @@ struct TVFeedScreen: View {
+@@ -1546,7 +1807,7 @@ struct TVFeedScreen: View {
              try? await Task.sleep(for: .milliseconds(120))
              guard
                  model.playback.playbackError != nil,
@@ -4204,7 +4227,7 @@ index 304fc5c..ab58739 100644
                  !showLogin,
                  !navigationVisible
              else {
-@@ -1557,41 +1816,37 @@ struct TVFeedScreen: View {
+@@ -1557,41 +1818,37 @@ struct TVFeedScreen: View {
          }
      }
  
@@ -4273,7 +4296,7 @@ index 304fc5c..ab58739 100644
      private func clearPlaybackFeedback() {
          playbackFeedbackTask?.cancel()
          playbackFeedbackTask = nil
-@@ -1615,8 +1870,50 @@ struct TVFeedScreen: View {
+@@ -1615,8 +1872,50 @@ struct TVFeedScreen: View {
      }
  
      private func activateCurrentContent() {
@@ -4326,7 +4349,7 @@ index 304fc5c..ab58739 100644
      }
  
      private func revealPlaybackControls() {
-@@ -1630,7 +1927,7 @@ struct TVFeedScreen: View {
+@@ -1630,7 +1929,7 @@ struct TVFeedScreen: View {
              guard
                  !Task.isCancelled,
                  model.progressVisible,
@@ -4335,7 +4358,7 @@ index 304fc5c..ab58739 100644
                  !showLogin,
                  !navigationVisible,
                  focused == nil
-@@ -1666,7 +1963,7 @@ struct TVFeedScreen: View {
+@@ -1666,7 +1965,7 @@ struct TVFeedScreen: View {
      private func focusEventually(_ target: TVFocusTarget) {
          DispatchQueue.main.async {
              guard
@@ -4344,7 +4367,7 @@ index 304fc5c..ab58739 100644
                  !showLogin,
                  !navigationVisible,
                  model.playback.playbackError == nil
-@@ -1687,7 +1984,7 @@ struct TVFeedScreen: View {
+@@ -1687,7 +1986,7 @@ struct TVFeedScreen: View {
              focused == .progress || focused == .playback,
              !progressTouchActive,
              activeHoldDirection == nil,
@@ -4353,7 +4376,7 @@ index 304fc5c..ab58739 100644
              !showLogin,
              !navigationVisible
          else {
-@@ -1713,7 +2010,7 @@ struct TVFeedScreen: View {
+@@ -1713,7 +2012,7 @@ struct TVFeedScreen: View {
      private func showProgressHint() {
          progressHintTask?.cancel()
          withAnimation(.easeOut(duration: 0.12)) {
@@ -4362,7 +4385,7 @@ index 304fc5c..ab58739 100644
          }
          progressHintTask = Task { @MainActor in
              let milliseconds = Int(
-@@ -1734,7 +2031,7 @@ struct TVFeedScreen: View {
+@@ -1734,7 +2033,7 @@ struct TVFeedScreen: View {
      }
  
      private func handleProgressMove(_ direction: MoveCommandDirection) {
@@ -4371,7 +4394,7 @@ index 304fc5c..ab58739 100644
          switch direction {
          case .left:
              focused = .progress
-@@ -1743,6 +2040,7 @@ struct TVFeedScreen: View {
+@@ -1743,6 +2042,7 @@ struct TVFeedScreen: View {
              focused = .progress
              queueHorizontalTap(direction: .next)
          case .up:
@@ -4379,7 +4402,7 @@ index 304fc5c..ab58739 100644
              focusActionRailFromProgress(.more)
          case .down:
              focused = .progress
-@@ -1817,10 +2115,12 @@ struct TVFeedScreen: View {
+@@ -1817,10 +2117,12 @@ struct TVFeedScreen: View {
              return
          }
          model.playback.seek(to: targetTime)
@@ -4392,7 +4415,7 @@ index 304fc5c..ab58739 100644
          lastActionRailTarget = target
          cancelPendingHorizontalTap()
          focused = target
-@@ -1829,15 +2129,18 @@ struct TVFeedScreen: View {
+@@ -1829,15 +2131,18 @@ struct TVFeedScreen: View {
      }
  
      private func handleMenuExit() {
@@ -4418,7 +4441,7 @@ index 304fc5c..ab58739 100644
              return
          }
          if showAuthor {
-@@ -1858,6 +2161,10 @@ struct TVFeedScreen: View {
+@@ -1858,6 +2163,10 @@ struct TVFeedScreen: View {
              returnToVideo(showHint: true)
              return
          }
@@ -4429,7 +4452,7 @@ index 304fc5c..ab58739 100644
          if presentationMode == .authorPlayback {
              onExitRoot?()
              return
-@@ -1967,6 +2274,7 @@ struct TVFeedScreen: View {
+@@ -1967,6 +2276,7 @@ struct TVFeedScreen: View {
              model.endAuthorPlayback()
          }
          focused = nil
@@ -4437,7 +4460,7 @@ index 304fc5c..ab58739 100644
          withAnimation(.easeInOut(duration: 0.22)) {
              showAuthor = false
          }
-@@ -1974,7 +2282,7 @@ struct TVFeedScreen: View {
+@@ -1974,7 +2284,7 @@ struct TVFeedScreen: View {
              try? await Task.sleep(for: .milliseconds(440))
              guard
                  !showAuthor,
@@ -4446,7 +4469,7 @@ index 304fc5c..ab58739 100644
                  !navigationVisible,
                  !showLogin
              else {
-@@ -1990,7 +2298,7 @@ struct TVFeedScreen: View {
+@@ -1990,7 +2300,7 @@ struct TVFeedScreen: View {
              try? await Task.sleep(for: .milliseconds(80))
              guard
                  !showAuthor,
@@ -4455,7 +4478,7 @@ index 304fc5c..ab58739 100644
                  !navigationVisible,
                  !showLogin
              else {
-@@ -2008,49 +2316,112 @@ struct TVFeedScreen: View {
+@@ -2008,49 +2318,112 @@ struct TVFeedScreen: View {
          }
      }
  
@@ -4592,7 +4615,7 @@ index 304fc5c..ab58739 100644
      private func handleActionRailMove(
          from source: TVFocusTarget,
          direction: MoveCommandDirection
-@@ -2089,7 +2460,7 @@ struct TVFeedScreen: View {
+@@ -2089,7 +2462,7 @@ struct TVFeedScreen: View {
      private func applyExplicitFocus(_ target: TVFocusTarget) {
          DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
              guard
@@ -4601,7 +4624,7 @@ index 304fc5c..ab58739 100644
                  !showAuthor,
                  !showMore,
                  !showLogin,
-@@ -2107,7 +2478,7 @@ struct TVFeedScreen: View {
+@@ -2107,7 +2480,7 @@ struct TVFeedScreen: View {
      private func pinActionRailFocus(_ target: TVFocusTarget) {
          DispatchQueue.main.async {
              guard
@@ -4610,7 +4633,7 @@ index 304fc5c..ab58739 100644
                  !showAuthor,
                  !showMore,
                  !showLogin,
-@@ -2129,22 +2500,18 @@ struct TVFeedScreen: View {
+@@ -2129,22 +2502,18 @@ struct TVFeedScreen: View {
      }
  
      private func beginHorizontalHold(_ direction: FeedDirection) {
@@ -4640,7 +4663,7 @@ index 304fc5c..ab58739 100644
              }
          }
      }
-@@ -2154,45 +2521,25 @@ struct TVFeedScreen: View {
+@@ -2154,45 +2523,25 @@ struct TVFeedScreen: View {
          holdCycleTask?.cancel()
          holdCycleTask = nil
          activeHoldDirection = nil
@@ -4694,7 +4717,7 @@ index 304fc5c..ab58739 100644
          @unknown default:
              focused = .playback
          }
-@@ -2205,6 +2552,7 @@ struct TVFeedScreen: View {
+@@ -2205,6 +2554,7 @@ struct TVFeedScreen: View {
             now - lastQueuedHorizontalAt < 0.08 {
              return
          }
@@ -4702,7 +4725,7 @@ index 304fc5c..ab58739 100644
          lastQueuedHorizontalAt = now
          if pendingHorizontalDirection == direction {
              pendingHorizontalTapCount = min(pendingHorizontalTapCount + 1, 8)
-@@ -2253,17 +2601,19 @@ struct TVFeedScreen: View {
+@@ -2253,17 +2603,19 @@ struct TVFeedScreen: View {
      private func showHoldFeedback(direction: FeedDirection, speed: Float) {
          let prefix = direction == .next ? "快进" : "快退"
          withAnimation(.easeOut(duration: 0.1)) {
@@ -4727,7 +4750,7 @@ index 304fc5c..ab58739 100644
              pagingLocked = false
          }
      }
-@@ -2278,14 +2628,101 @@ struct TVFeedScreen: View {
+@@ -2278,14 +2630,101 @@ struct TVFeedScreen: View {
          withAnimation(.easeOut(duration: 0.12)) {
              seekFeedback = "\(prefix) \(Int(abs(seconds))) 秒 · \(time)"
          }
@@ -4833,7 +4856,7 @@ index 304fc5c..ab58739 100644
      }
  }
  
-@@ -2302,7 +2739,7 @@ private enum TVProgressChromeMetrics {
+@@ -2302,7 +2741,7 @@ private enum TVProgressChromeMetrics {
      static let frameHeight: CGFloat = 34
      static let thumbSize: CGFloat = 14
      static let statusSpacing: CGFloat = 16
