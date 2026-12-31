@@ -703,7 +703,9 @@
         press(.select)
         XCTAssertTrue(app.buttons["doutv.live.metrics.toggle"].waitForExistence(timeout:5))
         pause()
-        attach("Live68")
+        XCTAssertTrue(app.buttons["doutv.live.sd"].exists)
+        attach("Live72")
         press(.menu)
     }
+
 
