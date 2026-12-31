@@ -7,7 +7,7 @@ on:
 permissions: {contents: read}
 jobs:
   unsigned:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -45,7 +45,7 @@ jobs:
           app="$tmp/Derived/Build/Products/Release-appletvos/DouTV.app"
           test -x "$app/DouTV"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = app.doutv.client
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = 0.2.64
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = 0.2.65
           xcrun lipo "$app/DouTV" -verify_arch arm64
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundlePrimaryIcon' "$app/Info.plist")" = "App Icon"
           test "$(/usr/libexec/PlistBuddy -c 'Print :TVTopShelfImage:TVTopShelfPrimaryImageWide' "$app/Info.plist")" = "DouShelf55Wide"
@@ -64,8 +64,8 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPrincipalClass' "$plugin/Info.plist")" = CorgiShelf.ContentProvider
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plugin/Info.plist")" = app.doutv.client.CorgiShelf
           test -x "$plugin/CorgiShelf"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = 71
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plugin/Info.plist")" = 71
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = 72
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plugin/Info.plist")" = 72
           xcrun lipo "$plugin/CorgiShelf" -verify_arch arm64
           for asset in CorgiSkyHD CorgiSkyUHD; do
             test -s "$plugin/$asset.png"
@@ -74,15 +74,15 @@ jobs:
           mkdir "$tmp/Payload"
           cp -R "$app" "$tmp/Payload/"
           cd "$out"
-          ditto -c -k --keepParent "$tmp/Payload" DouTV-0.2.64-unsigned.ipa
-          shasum -a 256 DouTV-0.2.64-unsigned.ipa > SHA256SUMS
+          ditto -c -k --keepParent "$tmp/Payload" DouTV-0.2.65-unsigned.ipa
+          shasum -a 256 DouTV-0.2.65-unsigned.ipa > SHA256SUMS
           cat SHA256SUMS
       - name: Save unsigned application
         uses: actions/upload-artifact@v4
         with:
           name: DouTV-tvOS
           path: |
-            DouTV-0.2.64-unsigned.ipa
+            DouTV-0.2.65-unsigned.ipa
             SHA256SUMS
           if-no-files-found: error
           retention-days: 1
