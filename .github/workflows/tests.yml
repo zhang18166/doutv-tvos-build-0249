@@ -12,7 +12,7 @@ on:
 permissions: {contents: read}
 jobs:
   simulator:
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 42
     steps:
       - uses: actions/checkout@v4
@@ -304,7 +304,7 @@ jobs:
                     config["NSExtensionPointIdentifier"] as? String == "com.apple.tv-top-shelf",
                     config["NSExtensionPrincipalClass"] as? String == "CorgiShelf.ContentProvider",
                     let content = ContentProvider.banner(in: plugin), content.style == .actions, content.items.count == 1,
-                    let card = content.items.first, card.identifier == "doutv.home.corgi.sky.72", card.displayAction != nil, card.playAction != nil else {
+                    let card = content.items.first, card.identifier == "doutv.home.corgi.sky.73", card.displayAction != nil, card.playAction != nil else {
                   preconditionFailure("Top Shelf bundle or item missing")
               }
               let sizes: [(TVTopShelfItem.ImageTraits, Int)] = [(.screenScale1x,1), (.screenScale2x,2)]
@@ -643,6 +643,22 @@ jobs:
                   XCTAssertEqual(m.prefs68,prior)
               }
           }
+          extension FeedViewModelTests {
+              @MainActor func testLive73Direct() async {
+                  let m = FeedViewModel(usesFixture:true)
+                  let room = DouyinLiveRoom(id:"direct",webRID:"",title:"",owner:"",avatar:nil,cover:nil,viewers:"",likes:nil,hls:["HD1":"https://example.invalid/hd","SD1":"https://example.invalid/sd"])
+                  m.watchSD72(room)
+                  XCTAssertEqual(m.lockedSD72,"SD1")
+                  XCTAssertEqual(m.playback.liveURL68?.lastPathComponent,"sd")
+                  m.playback.pause()
+                  m.return73()
+                  XCTAssertTrue(m.playback.liveIntent68)
+                  XCTAssertEqual(m.playback.liveURL68?.lastPathComponent,"sd")
+                  m.playLive(room)
+                  XCTAssertNil(m.lockedSD72)
+                  m.stopLiveForBrowser()
+              }
+          }
 
           """)
           PY
@@ -652,7 +668,7 @@ jobs:
           xcrun simctl boot "$sim"
           xcrun simctl bootstatus "$sim" &
           rc=0
-          targets=(-only-testing:DouTVTests/FeedViewModelTests/testLiveEnterStreamsSelectsHLSURLs -only-testing:DouTVTests/FeedViewModelTests/testLiveRoomOrdersDistinctHLSFallbacks -only-testing:DouTVTests/FeedViewModelTests/testFixtureLiveChatHasMessagesAvailableToTheSidePanel -only-testing:DouTVTests/FeedViewModelTests/testLivePlaybackStartsWithPlayerFocusAndHiddenControls -only-testing:DouTVTests/FeedViewModelTests/testLive68Intent -only-testing:DouTVTests/FeedViewModelTests/testLive68ControllerReset -only-testing:DouTVTests/FeedViewModelTests/testLive69Main -only-testing:DouTVTests/FeedViewModelTests/testLive70Filters -only-testing:DouTVTests/FeedViewModelTests/testLive71Events -only-testing:DouTVTests/FeedViewModelTests/testLive72Window -only-testing:DouTVTests/FeedViewModelTests/testLive72Meter -only-testing:DouTVTests/FeedViewModelTests/testLive68Routes -only-testing:DouTVTests/FeedViewModelTests/testLive68Chat -only-testing:DouTVUITests/DouTVUITests/testLivePlaybackFailureHidesChatActionAndFocusesRetry -only-testing:DouTVUITests/DouTVUITests/testLiveReadyBufferingDoesNotShowInitialLoader -only-testing:DouTVUITests/DouTVUITests/testLive68Settings)
+          targets=(-only-testing:DouTVTests/FeedViewModelTests/testLiveEnterStreamsSelectsHLSURLs -only-testing:DouTVTests/FeedViewModelTests/testLiveRoomOrdersDistinctHLSFallbacks -only-testing:DouTVTests/FeedViewModelTests/testFixtureLiveChatHasMessagesAvailableToTheSidePanel -only-testing:DouTVTests/FeedViewModelTests/testLivePlaybackStartsWithPlayerFocusAndHiddenControls -only-testing:DouTVTests/FeedViewModelTests/testLive68Intent -only-testing:DouTVTests/FeedViewModelTests/testLive68ControllerReset -only-testing:DouTVTests/FeedViewModelTests/testLive69Main -only-testing:DouTVTests/FeedViewModelTests/testLive70Filters -only-testing:DouTVTests/FeedViewModelTests/testLive71Events -only-testing:DouTVTests/FeedViewModelTests/testLive72Window -only-testing:DouTVTests/FeedViewModelTests/testLive72Meter -only-testing:DouTVTests/FeedViewModelTests/testLive73Direct -only-testing:DouTVTests/FeedViewModelTests/testLive68Routes -only-testing:DouTVTests/FeedViewModelTests/testLive68Chat -only-testing:DouTVUITests/DouTVUITests/testLivePlaybackFailureHidesChatActionAndFocusesRetry -only-testing:DouTVUITests/DouTVUITests/testLiveReadyBufferingDoesNotShowInitialLoader -only-testing:DouTVUITests/DouTVUITests/testLive68Settings)
           xcodebuild test -derivedDataPath "$tmp/dd" -project DouTV.xcodeproj -scheme DouTV -configuration Debug -destination "platform=tvOS Simulator,id=$sim" -parallel-testing-enabled NO "${targets[@]}" -resultBundlePath "$tmp/Tests.xcresult" 2>&1 | grep -E "error:|Test Case|XCTAssert|Fatal error|uncaught exception|reason:|SIGABRT|Assertion failed|Could not cast|^Test Suite|^Testing|t =|FAILED|SUCCEEDED" || rc=$?
           if [ "$rc" != 0 ]; then
             xcrun xcresulttool export diagnostics --path "$tmp/Tests.xcresult" --output-path "$tmp/diag" || true
