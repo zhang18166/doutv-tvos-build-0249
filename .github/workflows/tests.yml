@@ -304,7 +304,7 @@ jobs:
                     config["NSExtensionPointIdentifier"] as? String == "com.apple.tv-top-shelf",
                     config["NSExtensionPrincipalClass"] as? String == "CorgiShelf.ContentProvider",
                     let content = ContentProvider.banner(in: plugin), content.style == .actions, content.items.count == 1,
-                    let card = content.items.first, card.identifier == "doutv.home.corgi.sky.73", card.displayAction != nil, card.playAction != nil else {
+                    let card = content.items.first, card.identifier == "doutv.home.corgi.sky.74", card.displayAction != nil, card.playAction != nil else {
                   preconditionFailure("Top Shelf bundle or item missing")
               }
               let sizes: [(TVTopShelfItem.ImageTraits, Int)] = [(.screenScale1x,1), (.screenScale2x,2)]
@@ -652,6 +652,7 @@ jobs:
                   XCTAssertEqual(m.playback.liveURL68?.lastPathComponent,"sd")
                   m.playback.pause()
                   m.return73()
+                  XCTAssertEqual(m.joins74,1)
                   XCTAssertTrue(m.playback.liveIntent68)
                   XCTAssertEqual(m.playback.liveURL68?.lastPathComponent,"sd")
                   m.playLive(room)
@@ -659,6 +660,16 @@ jobs:
                   m.stopLiveForBrowser()
               }
           }
+
+          extension FeedViewModelTests {
+              @MainActor func testLive74SD() async throws {
+                  let stream:[String:Any] = ["sd":["main":["hls":"https://example.invalid/sd","sdk_params":["VCodec":"hevc","vbitrate":500000]],"backup":["hls":"https://example.invalid/private","sdk_params":["VCodec":"h264","vbitrate":500000],"enableEncryption":true]]]
+                  let room:[String:Any] = ["status":2,"stream_url":["live_core_sdk_data":["pull_data":["stream_data":["data":stream]]]]]
+                  let body = try JSONSerialization.data(withJSONObject:["status_code":0,"data":["data":[room]]])
+                  XCTAssertEqual(DouyinLiveEnterStreams.parse(body)?.hls,["sd":"https://example.invalid/sd"])
+              }
+          }
+
 
           """)
           PY
@@ -668,7 +679,7 @@ jobs:
           xcrun simctl boot "$sim"
           xcrun simctl bootstatus "$sim" &
           rc=0
-          targets=(-only-testing:DouTVTests/FeedViewModelTests/testLiveEnterStreamsSelectsHLSURLs -only-testing:DouTVTests/FeedViewModelTests/testLiveRoomOrdersDistinctHLSFallbacks -only-testing:DouTVTests/FeedViewModelTests/testFixtureLiveChatHasMessagesAvailableToTheSidePanel -only-testing:DouTVTests/FeedViewModelTests/testLivePlaybackStartsWithPlayerFocusAndHiddenControls -only-testing:DouTVTests/FeedViewModelTests/testLive68Intent -only-testing:DouTVTests/FeedViewModelTests/testLive68ControllerReset -only-testing:DouTVTests/FeedViewModelTests/testLive69Main -only-testing:DouTVTests/FeedViewModelTests/testLive70Filters -only-testing:DouTVTests/FeedViewModelTests/testLive71Events -only-testing:DouTVTests/FeedViewModelTests/testLive72Window -only-testing:DouTVTests/FeedViewModelTests/testLive72Meter -only-testing:DouTVTests/FeedViewModelTests/testLive73Direct -only-testing:DouTVTests/FeedViewModelTests/testLive68Routes -only-testing:DouTVTests/FeedViewModelTests/testLive68Chat -only-testing:DouTVUITests/DouTVUITests/testLivePlaybackFailureHidesChatActionAndFocusesRetry -only-testing:DouTVUITests/DouTVUITests/testLiveReadyBufferingDoesNotShowInitialLoader -only-testing:DouTVUITests/DouTVUITests/testLive68Settings)
+          targets=(-only-testing:DouTVTests/FeedViewModelTests/testLiveEnterStreamsSelectsHLSURLs -only-testing:DouTVTests/FeedViewModelTests/testLiveRoomOrdersDistinctHLSFallbacks -only-testing:DouTVTests/FeedViewModelTests/testFixtureLiveChatHasMessagesAvailableToTheSidePanel -only-testing:DouTVTests/FeedViewModelTests/testLivePlaybackStartsWithPlayerFocusAndHiddenControls -only-testing:DouTVTests/FeedViewModelTests/testLive68Intent -only-testing:DouTVTests/FeedViewModelTests/testLive68ControllerReset -only-testing:DouTVTests/FeedViewModelTests/testLive69Main -only-testing:DouTVTests/FeedViewModelTests/testLive70Filters -only-testing:DouTVTests/FeedViewModelTests/testLive71Events -only-testing:DouTVTests/FeedViewModelTests/testLive72Window -only-testing:DouTVTests/FeedViewModelTests/testLive72Meter -only-testing:DouTVTests/FeedViewModelTests/testLive73Direct -only-testing:DouTVTests/FeedViewModelTests/testLive74SD -only-testing:DouTVTests/FeedViewModelTests/testLive68Routes -only-testing:DouTVTests/FeedViewModelTests/testLive68Chat -only-testing:DouTVUITests/DouTVUITests/testLivePlaybackFailureHidesChatActionAndFocusesRetry -only-testing:DouTVUITests/DouTVUITests/testLiveReadyBufferingDoesNotShowInitialLoader -only-testing:DouTVUITests/DouTVUITests/testLive68Settings)
           xcodebuild test -derivedDataPath "$tmp/dd" -project DouTV.xcodeproj -scheme DouTV -configuration Debug -destination "platform=tvOS Simulator,id=$sim" -parallel-testing-enabled NO "${targets[@]}" -resultBundlePath "$tmp/Tests.xcresult" 2>&1 | grep -E "error:|Test Case|XCTAssert|Fatal error|uncaught exception|reason:|SIGABRT|Assertion failed|Could not cast|^Test Suite|^Testing|t =|FAILED|SUCCEEDED" || rc=$?
           if [ "$rc" != 0 ]; then
             xcrun xcresulttool export diagnostics --path "$tmp/Tests.xcresult" --output-path "$tmp/diag" || true
