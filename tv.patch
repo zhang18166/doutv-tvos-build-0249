@@ -1,5 +1,5 @@
 diff --git a/DouTV.xcodeproj/project.pbxproj b/DouTV.xcodeproj/project.pbxproj
-index c8c419e..4a96b58 100644
+index c8c419e..8b89ab1 100644
 --- a/DouTV.xcodeproj/project.pbxproj
 +++ b/DouTV.xcodeproj/project.pbxproj
 @@ -5,6 +5,58 @@
@@ -27,11 +27,11 @@ index c8c419e..4a96b58 100644
 +		AA56B0000000000000000020 = {isa = XCBuildConfiguration; buildSettings = {
 +                APPLICATION_EXTENSION_API_ONLY = YES;
 +                CODE_SIGN_STYLE = Automatic;
-+                CURRENT_PROJECT_VERSION = 72;
++                CURRENT_PROJECT_VERSION = 73;
 +                GENERATE_INFOPLIST_FILE = NO;
 +                INFOPLIST_FILE = CorgiShelf/Info.plist;
 +                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
-+                MARKETING_VERSION = 0.2.65;
++                MARKETING_VERSION = 0.2.66;
 +                PRODUCT_BUNDLE_IDENTIFIER = app.doutv.client.CorgiShelf;
 +                PRODUCT_NAME = "$(TARGET_NAME)";
 +                SDKROOT = appletvos;
@@ -44,11 +44,11 @@ index c8c419e..4a96b58 100644
 +		AA56B0000000000000000021 = {isa = XCBuildConfiguration; buildSettings = {
 +                APPLICATION_EXTENSION_API_ONLY = YES;
 +                CODE_SIGN_STYLE = Automatic;
-+                CURRENT_PROJECT_VERSION = 72;
++                CURRENT_PROJECT_VERSION = 73;
 +                GENERATE_INFOPLIST_FILE = NO;
 +                INFOPLIST_FILE = CorgiShelf/Info.plist;
 +                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
-+                MARKETING_VERSION = 0.2.65;
++                MARKETING_VERSION = 0.2.66;
 +                PRODUCT_BUNDLE_IDENTIFIER = app.doutv.client.CorgiShelf;
 +                PRODUCT_NAME = "$(TARGET_NAME)";
 +                SDKROOT = appletvos;
@@ -135,7 +135,7 @@ index c8c419e..4a96b58 100644
  				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 51;
-+				CURRENT_PROJECT_VERSION = 72;
++				CURRENT_PROJECT_VERSION = 73;
  				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
  				DEVELOPMENT_TEAM = "";
  				ENABLE_NS_ASSERTIONS = NO;
@@ -144,7 +144,7 @@ index c8c419e..4a96b58 100644
  				GCC_WARN_UNUSED_FUNCTION = YES;
  				GCC_WARN_UNUSED_VARIABLE = YES;
 -				MARKETING_VERSION = 0.2.49;
-+				MARKETING_VERSION = 0.2.65;
++				MARKETING_VERSION = 0.2.66;
  				MTL_ENABLE_DEBUG_INFO = NO;
  				MTL_FAST_MATH = YES;
  				OTHER_SWIFT_FLAGS = "$(inherited) -file-prefix-map $(HOME)=~ -debug-prefix-map $(HOME)=~";
@@ -153,7 +153,7 @@ index c8c419e..4a96b58 100644
  				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
  				COPY_PHASE_STRIP = NO;
 -				CURRENT_PROJECT_VERSION = 51;
-+				CURRENT_PROJECT_VERSION = 72;
++				CURRENT_PROJECT_VERSION = 73;
  				DEBUG_INFORMATION_FORMAT = dwarf;
  				DEVELOPMENT_TEAM = "";
  				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -162,7 +162,7 @@ index c8c419e..4a96b58 100644
  				GCC_WARN_UNUSED_FUNCTION = YES;
  				GCC_WARN_UNUSED_VARIABLE = YES;
 -				MARKETING_VERSION = 0.2.49;
-+				MARKETING_VERSION = 0.2.65;
++				MARKETING_VERSION = 0.2.66;
  				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
  				MTL_FAST_MATH = YES;
  				ONLY_ACTIVE_ARCH = YES;
@@ -1197,7 +1197,7 @@ index 5b742ec..0e1c6a2 100644
          do {
              do {
 diff --git a/DouTV/FeedViewModel.swift b/DouTV/FeedViewModel.swift
-index 1b57880..bdacd69 100644
+index 1b57880..8861218 100644
 --- a/DouTV/FeedViewModel.swift
 +++ b/DouTV/FeedViewModel.swift
 @@ -1,3 +1,4 @@
@@ -1837,7 +1837,15 @@ index 1b57880..bdacd69 100644
          preserveSequenceOnNextRecommendationSelection = true
          loadPlayback(
              item,
-@@ -2865,13 +3002,38 @@ final class FeedViewModel: ObservableObject {
+@@ -2860,18 +2997,45 @@ final class FeedViewModel: ObservableObject {
+         }
+     }
+ 
+-    func playLive(_ room: DouyinLiveRoom) {
++    weak var surface73:AVPlayerLayer?
++    func playLive(_ room: DouyinLiveRoom) { begin73(room,nil) }
++    private func begin73(_ room:DouyinLiveRoom,_ direct:LiveRoute68?) {
+         guard room.bestHLS != nil else { return }
          selectedChannel = .live
          currentLiveRoom = room
          prepareLiveChat(for: room)
@@ -1845,8 +1853,8 @@ index 1b57880..bdacd69 100644
 +        forced68 = false
 +        refreshing68 = false
 +        weak68 = false
-+        requested70 = nil
-+        lockedSD72 = nil
++        requested70 = direct?.key
++        lockedSD72 = direct?.quality
 +        range72 = nil
 +        counter72.reset()
 +        demo72 = false
@@ -1865,7 +1873,7 @@ index 1b57880..bdacd69 100644
 +                self.monitor68()
 +            }
 +        }
-+        load68(room, play:true)
++        load68(room, play:true,pin:direct?.key)
          playback.setMuted(isMuted)
          playback.setRate(1)
          playerState.playingDidChange(true, revealingControls: false)
@@ -1878,7 +1886,7 @@ index 1b57880..bdacd69 100644
          if usesFixture,
             ProcessInfo.processInfo.environment[
                 "DOUTV_UI_LIVE_PLAYBACK_ERROR"
-@@ -2887,39 +3049,17 @@ final class FeedViewModel: ObservableObject {
+@@ -2887,39 +3051,17 @@ final class FeedViewModel: ObservableObject {
             ] == "1" {
              playback.presentSimulatedBufferingForUITests()
          }
@@ -1912,7 +1920,7 @@ index 1b57880..bdacd69 100644
 -                revealingControls: false
 -            )
 -        }
-+        if !usesFixture { resolve68(force:false) }
++        if !usesFixture && direct == nil { resolve68(force:false) }
      }
  
      func stopLiveForBrowser() {
@@ -1926,7 +1934,7 @@ index 1b57880..bdacd69 100644
          TVLiveWarmController.shared.release(reason: "leave-player")
          liveNeighborPrefetchTask?.cancel()
          liveNeighborPrefetchTask = nil
-@@ -3093,7 +3233,7 @@ final class FeedViewModel: ObservableObject {
+@@ -3093,7 +3235,7 @@ final class FeedViewModel: ObservableObject {
                  return LiveChatMessage(
                      id: id,
                      author: seed.author.isEmpty ? "直播" : seed.author,
@@ -1935,7 +1943,7 @@ index 1b57880..bdacd69 100644
                  )
              }
          )
-@@ -3242,6 +3382,7 @@ final class FeedViewModel: ObservableObject {
+@@ -3242,6 +3384,7 @@ final class FeedViewModel: ObservableObject {
      }
  
      func pauseForInactivity() {
@@ -1943,7 +1951,7 @@ index 1b57880..bdacd69 100644
          recommendationSeenHistory.flush()
          cancelUpcomingMediaPrefetch()
          shouldResumeAfterInactivity = playback.isPlaying
-@@ -3252,6 +3393,7 @@ final class FeedViewModel: ObservableObject {
+@@ -3252,6 +3395,7 @@ final class FeedViewModel: ObservableObject {
      }
  
      func beginCover() {
@@ -1951,7 +1959,7 @@ index 1b57880..bdacd69 100644
          cancelUpcomingMediaPrefetch()
          shouldResumeAfterInactivity = playback.isPlaying
          playback.pause()
-@@ -3283,6 +3425,7 @@ final class FeedViewModel: ObservableObject {
+@@ -3283,6 +3427,7 @@ final class FeedViewModel: ObservableObject {
      }
  
      func setFeedPresentationActive(_ active: Bool) {
@@ -1959,7 +1967,7 @@ index 1b57880..bdacd69 100644
          feedPresentationActive = active
          if active {
              scheduleLiveMetadataPrewarm()
-@@ -3514,7 +3657,11 @@ final class FeedViewModel: ObservableObject {
+@@ -3514,7 +3659,11 @@ final class FeedViewModel: ObservableObject {
      private func persistLikeState() {
          guard let item = current else { return }
          if (item.userDigged ?? 0) == 1 { liked.insert(item.id) }
@@ -1972,7 +1980,7 @@ index 1b57880..bdacd69 100644
      }
  
      private func loadPlayback(
-@@ -3525,11 +3672,15 @@ final class FeedViewModel: ObservableObject {
+@@ -3525,11 +3674,15 @@ final class FeedViewModel: ObservableObject {
          previousItem: FeedItem? = nil,
          previousItemCompleted: Bool = false
      ) {
@@ -1988,7 +1996,7 @@ index 1b57880..bdacd69 100644
          if loadedDanmakuItemID != item.id {
              danmakuLoadGeneration &+= 1
              danmakuWindowTask?.cancel()
-@@ -3549,7 +3700,7 @@ final class FeedViewModel: ObservableObject {
+@@ -3549,7 +3702,7 @@ final class FeedViewModel: ObservableObject {
              maxResolution: videoQuality.maxResolution
          )
          let sourceURL = playbackURLs.first
@@ -1997,7 +2005,7 @@ index 1b57880..bdacd69 100644
          prefetchUpcomingMedia()
          playback.load(
              item,
-@@ -3588,13 +3739,13 @@ final class FeedViewModel: ObservableObject {
+@@ -3588,13 +3741,13 @@ final class FeedViewModel: ObservableObject {
      }
  
      private func upcomingPlaybackSources(
@@ -2014,7 +2022,7 @@ index 1b57880..bdacd69 100644
                      return nil
                  }
                  return PlaybackSource(itemID: item.id, url: url)
-@@ -3611,7 +3762,8 @@ final class FeedViewModel: ObservableObject {
+@@ -3611,7 +3764,8 @@ final class FeedViewModel: ObservableObject {
  
      private func prefetchUpcomingMedia() {
          cancelUpcomingMediaPrefetch()
@@ -2024,7 +2032,7 @@ index 1b57880..bdacd69 100644
          guard !items.isEmpty else { return }
          mediaPrefetchTask = Task { [weak self] in
              for item in items {
-@@ -3799,6 +3951,8 @@ final class FeedViewModel: ObservableObject {
+@@ -3799,6 +3953,8 @@ final class FeedViewModel: ObservableObject {
      }
  
      private func clearProfileLibraryState(removeCache: Bool = true) {
@@ -2033,7 +2041,7 @@ index 1b57880..bdacd69 100644
          libraryItems.removeAll()
          libraryLoading.removeAll()
          libraryErrors.removeAll()
-@@ -3958,4 +4112,312 @@ struct LiveChatMessage: Identifiable, Equatable {
+@@ -3958,4 +4114,322 @@ struct LiveChatMessage: Identifiable, Equatable {
      let author: String
      let text: String
      var isOwn = false
@@ -2234,6 +2242,8 @@ index 1b57880..bdacd69 100644
 +                      "最近消息已过滤 "+String(max(0,liveChatMessages.count-visible68.count))+" 条"]
 +        }
 +        if demo72 || prefs68.diagnostics == 2 {
++            let visible = surface73?.player === playback.player && surface73?.isReadyForDisplay == true
++            lines.append((visible ? "已出画" : "待出画")+" · 播放 "+String(Int(max(0,now.isFinite ? now : 0)))+" 秒")
 +            lines.append(counter72.report)
 +            if demo72 {lines.append("本地六行测试 · "+String(demoIndex72)+" / 600")}
 +        }
@@ -2267,10 +2277,18 @@ index 1b57880..bdacd69 100644
 +    }
 +    func watchSD72(_ room:DouyinLiveRoom) {
 +        guard let selected = room.routes68.first(where:{$0.isSD72}) else {return}
-+        playLive(room)
++        begin73(room,selected)
++    }
++    func return73() {
++        guard let room = currentLiveRoom else {return}
++        inspectWindow72()
++        if range72 != nil {seekToLiveEdge();return}
 +        liveUpgradeTask?.cancel()
-+        lockedSD72 = selected.quality
-+        choose68(selected.key)
++        refreshing68 = false
++        elapsed68 = 0
++        forced68 = false
++        load68(room,play:true,pin:active68?.key)
++        playback.resume()
 +    }
 +    func inspectWindow72() {
 +        guard let item = playback.player.currentItem, let r = item.seekableTimeRanges.last?.timeRangeValue else {
@@ -5804,7 +5822,7 @@ index 304fc5c..e244517 100644
  
  private struct TVProgressFocusButtonStyle: ButtonStyle {
 diff --git a/DouTV/TVLivePlayerScreen.swift b/DouTV/TVLivePlayerScreen.swift
-index 29b87ca..12aa324 100644
+index 29b87ca..c00c507 100644
 --- a/DouTV/TVLivePlayerScreen.swift
 +++ b/DouTV/TVLivePlayerScreen.swift
 @@ -1,3 +1,4 @@
@@ -5848,7 +5866,17 @@ index 29b87ca..12aa324 100644
              case .chatComposer:
                  TVLiveChatComposer(
                      model: model,
-@@ -250,9 +260,17 @@ struct TVLivePlayerScreen: View {
+@@ -217,7 +227,8 @@ struct TVLivePlayerScreen: View {
+                 coverURL: activeRoom.cover.flatMap(URL.init(string:))
+             )
+ 
+-            TVPlayerSurface(player: playback.player)
++            LiveSurface73(player: playback.player, model:model)
++                .id(ObjectIdentifier(playback.player))
+                 .ignoresSafeArea()
+ 
+             Color.clear
+@@ -250,9 +261,17 @@ struct TVLivePlayerScreen: View {
              .allowsHitTesting(false)
              .ignoresSafeArea()
  
@@ -5868,7 +5896,7 @@ index 29b87ca..12aa324 100644
                  ProgressView()
                      .controlSize(.large)
                      .tint(.white)
-@@ -384,7 +402,7 @@ struct TVLivePlayerScreen: View {
+@@ -384,7 +403,7 @@ struct TVLivePlayerScreen: View {
                  if model.playback.playbackError == nil {
                      HStack(spacing: 14) {
                          Button {
@@ -5877,7 +5905,7 @@ index 29b87ca..12aa324 100644
                          } label: {
                              Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
                                  .font(.system(size: 30, weight: .bold))
-@@ -466,8 +484,9 @@ struct TVLivePlayerScreen: View {
+@@ -466,8 +485,9 @@ struct TVLivePlayerScreen: View {
                          symbol: "rectangle.stack.fill",
                          control: .browse,
                          identifier: "doutv.live.footer.open"
@@ -5889,7 +5917,7 @@ index 29b87ca..12aa324 100644
                      }
                  }
                  .focusSection()
-@@ -516,19 +535,23 @@ struct TVLivePlayerScreen: View {
+@@ -516,19 +536,23 @@ struct TVLivePlayerScreen: View {
                  .foregroundStyle(.orange)
              Text("直播加载失败")
                  .font(.system(size: TVDesign.titleSize, weight: .bold))
@@ -5916,7 +5944,7 @@ index 29b87ca..12aa324 100644
              }
          }
          .padding(40)
-@@ -653,7 +676,7 @@ struct TVLivePlayerScreen: View {
+@@ -653,7 +677,7 @@ struct TVLivePlayerScreen: View {
          if canFollowHost {
              controls.append(.followHost)
          }
@@ -5925,7 +5953,7 @@ index 29b87ca..12aa324 100644
          return controls
      }
  
-@@ -974,7 +997,7 @@ struct TVLiveChatPanel: View {
+@@ -974,7 +998,7 @@ struct TVLiveChatPanel: View {
              guard
                  let error,
                  !error.isEmpty,
@@ -5934,7 +5962,7 @@ index 29b87ca..12aa324 100644
              else {
                  return
              }
-@@ -1003,7 +1026,7 @@ struct TVLiveChatPanel: View {
+@@ -1003,7 +1027,7 @@ struct TVLiveChatPanel: View {
  
      private var messageList: some View {
          Group {
@@ -5943,7 +5971,7 @@ index 29b87ca..12aa324 100644
                  VStack(spacing: 16) {
                      ProgressView()
                          .controlSize(.large)
-@@ -1013,7 +1036,7 @@ struct TVLiveChatPanel: View {
+@@ -1013,7 +1037,7 @@ struct TVLiveChatPanel: View {
                  }
                  .frame(maxWidth: .infinity, maxHeight: .infinity)
              } else if let error = model.liveChatError,
@@ -5952,7 +5980,7 @@ index 29b87ca..12aa324 100644
                  VStack(spacing: 18) {
                      Image(systemName: "text.bubble")
                          .font(.system(size: 44, weight: .light))
-@@ -1030,7 +1053,7 @@ struct TVLiveChatPanel: View {
+@@ -1030,7 +1054,7 @@ struct TVLiveChatPanel: View {
                      .accessibilityIdentifier("doutv.live.chat.retry")
                  }
                  .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -5961,7 +5989,7 @@ index 29b87ca..12aa324 100644
                  VStack(spacing: 16) {
                      Image(systemName: "text.bubble")
                          .font(.system(size: 44, weight: .light))
-@@ -1045,7 +1068,7 @@ struct TVLiveChatPanel: View {
+@@ -1045,7 +1069,7 @@ struct TVLiveChatPanel: View {
                  ScrollViewReader { proxy in
                      ScrollView {
                          LazyVStack(spacing: TVDesign.controlSpacing) {
@@ -5970,7 +5998,7 @@ index 29b87ca..12aa324 100644
                                  chatMessageRow(message)
                                  .focusable()
                                  .focusEffectDisabled()
-@@ -1061,16 +1084,16 @@ struct TVLiveChatPanel: View {
+@@ -1061,16 +1085,16 @@ struct TVLiveChatPanel: View {
                      }
                      .focusSection()
                      .onAppear {
@@ -5990,7 +6018,7 @@ index 29b87ca..12aa324 100644
                              return
                          }
                          withAnimation(.easeOut(duration: 0.18)) {
-@@ -1384,3 +1407,238 @@ private struct TVLiveChatReactionBody: View {
+@@ -1384,3 +1408,261 @@ private struct TVLiveChatReactionBody: View {
              .animation(.easeInOut(duration: 0.15), value: isFocused)
      }
  }
@@ -6031,10 +6059,11 @@ index 29b87ca..12aa324 100644
 +            ForEach(model.results72,id:\.id) {room in
 +                row("标清 · "+room.owner,"播放") {model.watchSD72(room);close()}
 +            }
++            row("回到直播点",model.range72.map{"落后约 "+String($0.lag)+" 秒"} ?? "重新连接当前线路") {model.return73();close()}
++                .accessibilityIdentifier("doutv.live.edge73")
 +            if let w = model.range72 {
-+                row("回到直播点","落后约 "+String(w.lag)+" 秒") {model.seekToLiveEdge();close()}
-+                if w.length >= 9 {
-+                    row("回看 8 秒","可回看约 "+String(w.length)+" 秒") {
++                if w.length >= 4 {
++                    row("回看 "+String(min(8,w.length-1))+" 秒","可回看约 "+String(w.length)+" 秒") {
 +                        let target = max(w.edge-w.length+1,w.edge-8)
 +                        model.playback.player.seek(to:CMTime(seconds:Double(target),preferredTimescale:600))
 +                        model.playback.resume()
@@ -6228,6 +6257,28 @@ index 29b87ca..12aa324 100644
 +            DispatchQueue.main.asyncAfter(deadline:.now()+move.duration+0.1) { [weak label] in label?.removeFromSuperlayer() }
 +        }
 +    }
++}
++
++private final class LiveHost73:UIView {
++    override class var layerClass:AnyClass { AVPlayerLayer.self }
++    var video:AVPlayerLayer { layer as! AVPlayerLayer }
++}
++private struct LiveSurface73:UIViewRepresentable {
++    let player:AVPlayer
++    let model:FeedViewModel
++    func makeUIView(context:Context)->LiveHost73 {
++        let v = LiveHost73()
++        v.isOpaque = false
++        v.video.videoGravity = .resizeAspect
++        v.video.player = player
++        model.surface73 = v.video
++        return v
++    }
++    func updateUIView(_ v:LiveHost73,context:Context) {
++        if v.video.player !== player {v.video.player = player}
++        model.surface73 = v.video
++    }
++    static func dismantleUIView(_ v:LiveHost73,coordinator:()) {v.video.player = nil}
 +}
 diff --git a/DouTV/TVLoginView.swift b/DouTV/TVLoginView.swift
 index 276ff3f..c70e49d 100644
